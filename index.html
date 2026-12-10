@@ -59,19 +59,24 @@
             text-shadow: 1px 1px 2px #000;
         }
         /* Сенсорные кнопки для планшета/телефона */
-        #touch-controls {
+        .touch-group {
             display: none;
             position: absolute;
             bottom: 14px;
-            right: 16px;
             gap: 10px;
         }
+        #touch-left-group {
+            left: 16px;
+        }
+        #touch-right-group {
+            right: 16px;
+        }
         .touch-btn {
-            width: 54px;
-            height: 54px;
-            background: rgba(20, 30, 25, 0.7);
+            width: 56px;
+            height: 56px;
+            background: rgba(20, 30, 25, 0.72);
             border: 1px solid #3c5447;
-            border-radius: 8px;
+            border-radius: 10px;
             color: #cfd8d3;
             font-size: 20px;
             display: flex;
@@ -80,11 +85,14 @@
             touch-action: manipulation;
         }
         .touch-btn:active {
-            background: rgba(60, 84, 71, 0.9);
+            background: rgba(60, 84, 71, 0.92);
         }
         @media (pointer: coarse) {
-            #touch-controls {
+            .touch-group {
                 display: flex;
+            }
+            #controls-hint {
+                display: none;
             }
         }
     </style>
@@ -97,10 +105,14 @@
         <span>EVIL: ZERO // DARK FOREST</span>
         <span id="coords">POS: 0m</span>
     </div>
-    <div id="controls-hint">Управление: A / D или Стрелки влево/вправо</div>
-    <div id="touch-controls">
+    <div id="controls-hint">Управление: A/D или Стрелки — ходьба | W / Пробел / Вверх — прыжок</div>
+
+    <div class="touch-group" id="touch-left-group">
         <div class="touch-btn" id="btn-left">◀</div>
         <div class="touch-btn" id="btn-right">▶</div>
+    </div>
+    <div class="touch-group" id="touch-right-group">
+        <div class="touch-btn" id="btn-jump">▲</div>
     </div>
 </div>
 
@@ -109,9 +121,10 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const coordsDisplay = document.getElementById('coords');
 
-// Настройки мира и камеры
-const WORLD_WIDTH = 3200; // Длина лесной локации
-const GROUND_Y = 455;     // Уровень земли
+// Настройки мира и физики
+const WORLD_WIDTH = 3200;
+const GROUND_Y = 455;
+const GRAVITY = 0.62;
 let cameraX = 0;
 
 // Персонаж (блок)
@@ -121,17 +134,31 @@ const player = {
     width: 36,
     height: 46,
     speed: 4.2,
-    dir: 1, // 1 = вправо, -1 = влево
+    vy: 0,
+    jumpForce: -12.5,
+    onGround: true,
+    dir: 1,
     walkTimer: 0,
     isMoving: false
 };
 
 // Ввод с клавиатуры и сенсора
-const keys = { left: false, right: false };
+const keys = { left: false, right: false, jump: false };
+
+function triggerJump() {
+    if (player.onGround) {
+        player.vy = player.jumpForce;
+        player.onGround = false;
+    }
+}
 
 window.addEventListener('keydown', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        triggerJump();
+    }
 });
 
 window.addEventListener('keyup', (e) => {
@@ -142,20 +169,21 @@ window.addEventListener('keyup', (e) => {
 // Сенсорные кнопки
 const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
+const btnJump = document.getElementById('btn-jump');
 
 btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
 btnLeft.addEventListener('touchend', (e) => { e.preventDefault(); keys.left = false; });
 btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
 btnRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
+btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
 
-// Генерация объектов леса (детерминированная, чтобы лес всегда был красивым)
+// Генерация объектов леса
 const backgroundTrees = [];
 const mainTrees = [];
 const logs = [];
 const bushesBack = [];
 const bushesFront = [];
 
-// Далёкий фоновый лес (параллакс)
 for (let x = -100; x < WORLD_WIDTH + 200; x += 65) {
     backgroundTrees.push({
         x: x + Math.sin(x) * 20,
@@ -164,7 +192,6 @@ for (let x = -100; x < WORLD_WIDTH + 200; x += 65) {
     });
 }
 
-// Основные деревья: дуб (oak), берёза (birch), ёлка (fir), высокая ель (spruce)
 const treeTypes = ['oak', 'fir', 'birch', 'spruce'];
 let cursorX = 80;
 let idx = 0;
@@ -175,14 +202,12 @@ while (cursorX < WORLD_WIDTH - 100) {
     mainTrees.push({
         type: type,
         x: cursorX,
-        scale: scale,
-        seed: idx * 17
+        scale: scale
     });
     cursorX += 115 + Math.abs(Math.cos(idx * 2.3)) * 75;
     idx++;
 }
 
-// Поваленные брёвна
 const logPositions = [360, 890, 1420, 2050, 2680];
 logPositions.forEach((lx, i) => {
     logs.push({
@@ -193,7 +218,6 @@ logPositions.forEach((lx, i) => {
     });
 });
 
-// Кусты (задний и передний план для глубины)
 for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 130) {
     const offset = Math.sin(bx) * 40;
     const bushObj = {
@@ -211,7 +235,6 @@ for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 130) {
 // --- ФУНКЦИИ ОТРИСОВКИ ---
 
 function drawSkyAndMoon() {
-    // Градиент ночного неба
     const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
     grad.addColorStop(0, '#070b0e');
     grad.addColorStop(0.6, '#101b17');
@@ -219,7 +242,6 @@ function drawSkyAndMoon() {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Тусклая луна (двигается очень медленно)
     const moonX = 760 - cameraX * 0.04;
     ctx.fillStyle = 'rgba(215, 232, 222, 0.12)';
     ctx.beginPath();
@@ -233,7 +255,6 @@ function drawSkyAndMoon() {
 }
 
 function drawBackgroundForest() {
-    // Силуэты дальнего леса
     ctx.fillStyle = '#0c1511';
     backgroundTrees.forEach(t => {
         const screenX = t.x - cameraX * 0.45;
@@ -247,7 +268,6 @@ function drawBackgroundForest() {
         ctx.fill();
     });
 
-    // Слой лёгкого стелющегося тумана
     const fogGrad = ctx.createLinearGradient(0, GROUND_Y - 120, 0, GROUND_Y);
     fogGrad.addColorStop(0, 'rgba(24, 40, 33, 0)');
     fogGrad.addColorStop(1, 'rgba(28, 46, 38, 0.45)');
@@ -255,21 +275,17 @@ function drawBackgroundForest() {
     ctx.fillRect(0, GROUND_Y - 120, canvas.width, 120);
 }
 
-// 1. ДУБ (толстый ствол, ветви и пышная тёмная крона)
 function drawOak(x, scale) {
     const trunkW = 28 * scale;
     const trunkH = 145 * scale;
 
-    // Корни и ствол
     ctx.fillStyle = '#261b14';
     ctx.fillRect(x - trunkW / 2, GROUND_Y - trunkH, trunkW, trunkH);
 
-    // Текстура коры
     ctx.fillStyle = '#1a120d';
     ctx.fillRect(x - trunkW / 4, GROUND_Y - trunkH + 10, 4 * scale, trunkH - 15);
     ctx.fillRect(x + trunkW / 6, GROUND_Y - trunkH + 25, 3 * scale, trunkH - 30);
 
-    // Ветви
     ctx.strokeStyle = '#261b14';
     ctx.lineWidth = 8 * scale;
     ctx.beginPath();
@@ -279,7 +295,6 @@ function drawOak(x, scale) {
     ctx.lineTo(x + 45 * scale, GROUND_Y - trunkH - 30 * scale);
     ctx.stroke();
 
-    // Пышная крона дуба (несколько перекрывающихся сфер)
     const crownY = GROUND_Y - trunkH - 25 * scale;
     ctx.fillStyle = '#13261a';
     drawCircle(x - 45 * scale, crownY + 10 * scale, 44 * scale);
@@ -292,20 +307,16 @@ function drawOak(x, scale) {
     drawCircle(x, crownY - 30 * scale, 40 * scale);
 }
 
-// 2. БЕРЁЗА (белый ствол с чёрными чечевичками и лёгкой листвой)
 function drawBirch(x, scale) {
     const trunkW = 14 * scale;
     const trunkH = 195 * scale;
 
-    // Белый ствол
     ctx.fillStyle = '#d4dad6';
     ctx.fillRect(x - trunkW / 2, GROUND_Y - trunkH, trunkW, trunkH);
 
-    // Тень сбоку ствола
     ctx.fillStyle = '#9aa69f';
     ctx.fillRect(x + trunkW / 6, GROUND_Y - trunkH, trunkW / 3, trunkH);
 
-    // Чёрные полоски на коре
     ctx.fillStyle = '#181c1a';
     for (let h = 15; h < trunkH - 20; h += 22 * scale) {
         const markW = (6 + (h % 5)) * scale;
@@ -313,7 +324,6 @@ function drawBirch(x, scale) {
         ctx.fillRect(x + offsetX, GROUND_Y - h, markW, 3 * scale);
     }
 
-    // Крона берёзы
     const topY = GROUND_Y - trunkH;
     ctx.fillStyle = '#1c3b26';
     drawCircle(x - 24 * scale, topY + 25 * scale, 28 * scale);
@@ -325,9 +335,7 @@ function drawBirch(x, scale) {
     drawCircle(x + 12 * scale, topY + 2 * scale, 22 * scale);
 }
 
-// 3. ЁЛКА (пушистая, треугольные ярусы с мягкими углами)
 function drawFir(x, scale) {
-    // Короткий ствол
     ctx.fillStyle = '#241811';
     ctx.fillRect(x - 8 * scale, GROUND_Y - 35 * scale, 16 * scale, 35 * scale);
 
@@ -347,14 +355,11 @@ function drawFir(x, scale) {
     }
 }
 
-// 4. ВЫСОКАЯ ЕЛЬ (стройная, высокая, остроконечная)
 function drawSpruce(x, scale) {
     const totalH = 265 * scale;
-    // Ствол
     ctx.fillStyle = '#1f140e';
     ctx.fillRect(x - 7 * scale, GROUND_Y - totalH + 30 * scale, 14 * scale, totalH - 30 * scale);
 
-    // Множество узких острых ярусов хвои
     const layers = 7;
     for (let i = 0; i < layers; i++) {
         const yBase = GROUND_Y - (30 + i * 31) * scale;
@@ -369,7 +374,6 @@ function drawSpruce(x, scale) {
         ctx.closePath();
         ctx.fill();
 
-        // Блик хвои слева
         ctx.fillStyle = '#143022';
         ctx.beginPath();
         ctx.moveTo(x - w, yBase);
@@ -386,7 +390,6 @@ function drawCircle(cx, cy, r) {
     ctx.fill();
 }
 
-// БРЁВНА
 function drawLogs() {
     logs.forEach(log => {
         const sx = log.x - cameraX;
@@ -394,15 +397,12 @@ function drawLogs() {
 
         const ly = GROUND_Y - log.height + 4;
 
-        // Основной ствол бревна
         ctx.fillStyle = '#2d1f16';
         ctx.fillRect(sx, ly, log.width, log.height);
 
-        // Тёмная нижняя грань
         ctx.fillStyle = '#1c130d';
         ctx.fillRect(sx, ly + log.height - 6, log.width, 6);
 
-        // Срез дерева (справа, с годовыми кольцами)
         ctx.fillStyle = '#8c6d53';
         ctx.beginPath();
         ctx.ellipse(sx + log.width, ly + log.height / 2, 7, log.height / 2, 0, 0, Math.PI * 2);
@@ -414,7 +414,6 @@ function drawLogs() {
         ctx.ellipse(sx + log.width, ly + log.height / 2, 3.5, log.height / 4, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Мох сверху бревна
         if (log.hasMoss) {
             ctx.fillStyle = '#234a2e';
             ctx.fillRect(sx + 12, ly - 3, log.width * 0.45, 6);
@@ -423,7 +422,6 @@ function drawLogs() {
     });
 }
 
-// КУСТЫ
 function drawBush(bush) {
     const sx = bush.x - cameraX;
     if (sx < -100 || sx > canvas.width + 100) return;
@@ -440,7 +438,6 @@ function drawBush(bush) {
     drawCircle(sx - r * 0.25, by - r * 0.6, r * 0.55);
     drawCircle(sx + r * 0.3, by - r * 0.55, r * 0.5);
 
-    // Тёмно-красные лесные ягоды для детализации
     if (bush.berries) {
         ctx.fillStyle = '#7a1c1c';
         drawCircle(sx - r * 0.3, by - r * 0.6, 2.5);
@@ -449,17 +446,13 @@ function drawBush(bush) {
     }
 }
 
-// ЗЕМЛЯ И ТРАВА
 function drawGround() {
-    // Почва
     ctx.fillStyle = '#0d1410';
     ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
 
-    // Верхний слой мха и травы
     ctx.fillStyle = '#182b20';
     ctx.fillRect(0, GROUND_Y, canvas.width, 8);
 
-    // Мелкие травинки
     ctx.fillStyle = '#223d2d';
     const startBlade = Math.floor(cameraX / 25) * 25;
     for (let gx = startBlade; gx < cameraX + canvas.width + 25; gx += 25) {
@@ -469,14 +462,13 @@ function drawGround() {
     }
 }
 
-// ПЕРСОНАЖ (БЛОК)
 function drawPlayer() {
     const screenX = player.x - cameraX;
-    // Лёгкое покачивание при ходьбе
-    const bobOffset = player.isMoving ? Math.abs(Math.sin(player.walkTimer * 10)) * 4 : 0;
+    // Покачивание только когда стоит на земле и идёт
+    const bobOffset = (player.isMoving && player.onGround) ? Math.abs(Math.sin(player.walkTimer * 10)) * 4 : 0;
     const py = player.y - bobOffset;
 
-    // Мягкое свечение вокруг персонажа (эффект фонарика в темноте)
+    // Свечение вокруг персонажа
     const aura = ctx.createRadialGradient(
         screenX + player.width / 2, py + player.height / 2, 10,
         screenX + player.width / 2, py + player.height / 2, 140
@@ -488,10 +480,12 @@ function drawPlayer() {
     ctx.arc(screenX + player.width / 2, py + player.height / 2, 140, 0, Math.PI * 2);
     ctx.fill();
 
-    // Тень под персонажем на земле
+    // Тень на земле (уменьшается при прыжке вверх)
+    const heightAboveGround = Math.max(0, (GROUND_Y - player.height) - player.y);
+    const shadowScale = Math.max(0.35, 1 - heightAboveGround / 220);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.beginPath();
-    ctx.ellipse(screenX + player.width / 2, GROUND_Y + 2, 18, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(screenX + player.width / 2, GROUND_Y + 2, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Тело персонажа (блок)
@@ -503,11 +497,11 @@ function drawPlayer() {
     ctx.lineWidth = 2;
     ctx.strokeRect(screenX, py, player.width, player.height);
 
-    // Деталь: шарф / воротник
+    // Шарф
     ctx.fillStyle = '#5e2121';
     ctx.fillRect(screenX + 2, py + 22, player.width - 4, 6);
 
-    // Глаза (смотрят в сторону движения)
+    // Глаза
     ctx.fillStyle = '#e8f5ee';
     const eyeOffsetX = player.dir === 1 ? 18 : 6;
     ctx.fillRect(screenX + eyeOffsetX, py + 11, 4, 5);
@@ -530,22 +524,32 @@ function update() {
         player.isMoving = true;
     }
 
+    // Физика прыжка и гравитация
+    player.vy += GRAVITY;
+    player.y += player.vy;
+
+    const floorY = GROUND_Y - player.height;
+    if (player.y >= floorY) {
+        player.y = floorY;
+        player.vy = 0;
+        player.onGround = true;
+    }
+
     // Границы леса
     if (player.x < 30) player.x = 30;
     if (player.x > WORLD_WIDTH - player.width - 30) player.x = WORLD_WIDTH - player.width - 30;
 
-    if (player.isMoving) {
+    if (player.isMoving && player.onGround) {
         player.walkTimer += 0.05;
     } else {
         player.walkTimer = 0;
     }
 
-    // Плавное следование камеры за персонажем
+    // Плавное следование камеры
     const targetCamX = player.x - canvas.width * 0.4;
     cameraX += (targetCamX - cameraX) * 0.1;
     cameraX = Math.max(0, Math.min(cameraX, WORLD_WIDTH - canvas.width));
 
-    // Обновление счётчика метров в HUD
     coordsDisplay.textContent = `POS: ${Math.floor(player.x / 20)}m`;
 }
 
@@ -555,7 +559,6 @@ function render() {
     drawSkyAndMoon();
     drawBackgroundForest();
 
-    // Основные деревья
     mainTrees.forEach(tree => {
         const sx = tree.x - cameraX;
         if (sx < -150 || sx > canvas.width + 150) return;
@@ -566,15 +569,12 @@ function render() {
         else if (tree.type === 'spruce') drawSpruce(sx, tree.scale);
     });
 
-    // Задние кусты и брёвна
     bushesBack.forEach(drawBush);
     drawLogs();
 
-    // Земля и персонаж
     drawGround();
     drawPlayer();
 
-    // Передние кусты (частично перекрывают ноги персонажа)
     bushesFront.forEach(drawBush);
 }
 
