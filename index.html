@@ -127,23 +127,24 @@ const GROUND_Y = 455;
 const GRAVITY = 0.62;
 let cameraX = 0;
 
-// Персонаж (блок)
+// Персонаж (в стиле Итана Уинтерса)
 const player = {
     x: 220,
-    y: GROUND_Y - 46,
-    width: 36,
-    height: 46,
-    speed: 4.2,
+    y: GROUND_Y - 64,
+    width: 30,
+    height: 64,
+    speed: 3.9,
     vy: 0,
     jumpForce: -12.5,
     onGround: true,
-    dir: 1,
-    walkTimer: 0,
+    dir: 1, // 1 = вправо, -1 = влево
+    walkCycle: 0,
+    idleTimer: 0,
     isMoving: false
 };
 
 // Ввод с клавиатуры и сенсора
-const keys = { left: false, right: false, jump: false };
+const keys = { left: false, right: false };
 
 function triggerJump() {
     if (player.onGround) {
@@ -462,50 +463,166 @@ function drawGround() {
     }
 }
 
-function drawPlayer() {
-    const screenX = player.x - cameraX;
-    // Покачивание только когда стоит на земле и идёт
-    const bobOffset = (player.isMoving && player.onGround) ? Math.abs(Math.sin(player.walkTimer * 10)) * 4 : 0;
-    const py = player.y - bobOffset;
+// --- ПЕРСОНАЖ В СТИЛЕ ИТАНА УИНТЕРСА ---
+function drawLimb(x, y, angle, length, width, color, shoeColor) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
 
-    // Свечение вокруг персонажа
-    const aura = ctx.createRadialGradient(
-        screenX + player.width / 2, py + player.height / 2, 10,
-        screenX + player.width / 2, py + player.height / 2, 140
-    );
-    aura.addColorStop(0, 'rgba(180, 220, 200, 0.14)');
-    aura.addColorStop(1, 'rgba(180, 220, 200, 0)');
-    ctx.fillStyle = aura;
+    // Штанина / рукав
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(screenX + player.width / 2, py + player.height / 2, 140, 0, Math.PI * 2);
+    ctx.roundRect(-width / 2, 0, width, length, 3);
     ctx.fill();
 
-    // Тень на земле (уменьшается при прыжке вверх)
+    // Ботинок или кисть руки
+    if (shoeColor) {
+        ctx.fillStyle = shoeColor;
+        ctx.fillRect(-width / 2 - 1, length - 4, width + 4, 6);
+    }
+    ctx.restore();
+}
+
+function drawEthan() {
+    const centerX = (player.x - cameraX) + player.width / 2;
+    const baseY = player.y + player.height;
+
+    // Углы анимации ног и рук
+    let legSwing = 0;
+    let armSwing = 0;
+    let bodyBob = 0;
+
+    if (!player.onGround) {
+        // Поза в прыжке
+        legSwing = 0.42;
+        armSwing = -0.35;
+    } else if (player.isMoving) {
+        // Цикл ходьбы
+        legSwing = Math.sin(player.walkCycle) * 0.55;
+        armSwing = -Math.sin(player.walkCycle) * 0.45;
+        bodyBob = Math.abs(Math.cos(player.walkCycle)) * 2.5;
+    } else {
+        // Лёгкое дыхание на месте
+        bodyBob = Math.sin(player.idleTimer) * 0.8;
+    }
+
+    // Тень под ногами
     const heightAboveGround = Math.max(0, (GROUND_Y - player.height) - player.y);
     const shadowScale = Math.max(0.35, 1 - heightAboveGround / 220);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.beginPath();
-    ctx.ellipse(screenX + player.width / 2, GROUND_Y + 2, 18 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(centerX, GROUND_Y + 2, 16 * shadowScale, 4.5 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Тело персонажа (блок)
-    ctx.fillStyle = '#1c2421';
-    ctx.fillRect(screenX, py, player.width, player.height);
+    // Конус света от фонарика в руке (впереди персонажа)
+    ctx.save();
+    ctx.translate(centerX, baseY - 34 + bodyBob);
+    ctx.scale(player.dir, 1);
 
-    // Контур блока
-    ctx.strokeStyle = '#4e695c';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(screenX, py, player.width, player.height);
+    const beam = ctx.createRadialGradient(14, 2, 4, 150, 12, 145);
+    beam.addColorStop(0, 'rgba(235, 248, 225, 0.34)');
+    beam.addColorStop(0.5, 'rgba(195, 225, 200, 0.12)');
+    beam.addColorStop(1, 'rgba(195, 225, 200, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(195, -52);
+    ctx.lineTo(195, 68);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 
-    // Шарф
-    ctx.fillStyle = '#5e2121';
-    ctx.fillRect(screenX + 2, py + 22, player.width - 4, 6);
+    // Рисуем самого персонажа с разворотом по направлению взгляда
+    ctx.save();
+    ctx.translate(centerX, baseY + bodyBob);
+    ctx.scale(player.dir, 1);
 
-    // Глаза
-    ctx.fillStyle = '#e8f5ee';
-    const eyeOffsetX = player.dir === 1 ? 18 : 6;
-    ctx.fillRect(screenX + eyeOffsetX, py + 11, 4, 5);
-    ctx.fillRect(screenX + eyeOffsetX + 8, py + 11, 4, 5);
+    const hipY = -24;
+    const shoulderY = -45;
+
+    // 1. Дальняя рука (в рукаве тёмно-серой куртки)
+    drawLimb(0, shoulderY + 2, -armSwing, 19, 6, '#262b29', '#d8b294');
+
+    // 2. Дальняя нога (тёмно-синие джинсы + коричневый ботинок)
+    drawLimb(0, hipY, -legSwing, 23, 7, '#1d2b3a', '#2b1e16');
+
+    // 3. Ближняя нога
+    drawLimb(0, hipY, legSwing, 23, 7.5, '#26394d', '#3a281d');
+
+    // 4. Торс: куртка Итана Уинтерса (тёмно-серая ветровка поверх светло-серой толстовки)
+    // Внутренняя кофта
+    ctx.fillStyle = '#5a615e';
+    ctx.fillRect(-6, shoulderY, 13, 22);
+
+    // Куртка (спинка и передняя пола)
+    ctx.fillStyle = '#333937';
+    ctx.beginPath();
+    ctx.roundRect(-8, shoulderY - 1, 15, 23, 3);
+    ctx.fill();
+
+    // Капюшон / воротник куртки
+    ctx.fillStyle = '#252a28';
+    ctx.beginPath();
+    ctx.arc(-5, shoulderY + 1, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Шея и голова
+    ctx.fillStyle = '#cfa686';
+    ctx.fillRect(-3, shoulderY - 5, 6, 6);
+
+    // Лицо / голова
+    ctx.fillStyle = '#dfb898';
+    ctx.beginPath();
+    ctx.arc(0, shoulderY - 11, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Глаз и бровь (в профиль/полупрофиль)
+    ctx.fillStyle = '#3b2e25';
+    ctx.fillRect(3, shoulderY - 13, 3, 1.5);
+    ctx.fillStyle = '#1b1d1c';
+    ctx.fillRect(4, shoulderY - 11, 2, 2);
+
+    // Фирменные растрёпанные русые волосы Итана
+    ctx.fillStyle = '#6b533b';
+    ctx.beginPath();
+    ctx.arc(-1, shoulderY - 13, 8, Math.PI * 0.85, Math.PI * 2.15);
+    ctx.fill();
+    // Пряди чёлки
+    ctx.beginPath();
+    ctx.moveTo(-7, shoulderY - 13);
+    ctx.lineTo(-9, shoulderY - 8);
+    ctx.lineTo(-4, shoulderY - 9);
+    ctx.lineTo(-1, shoulderY - 16);
+    ctx.lineTo(4, shoulderY - 18);
+    ctx.lineTo(8, shoulderY - 13);
+    ctx.lineTo(3, shoulderY - 13);
+    ctx.closePath();
+    ctx.fill();
+
+    // 6. Ближняя рука с фонариком
+    ctx.save();
+    ctx.translate(0, shoulderY + 2);
+    const frontArmAngle = player.isMoving ? armSwing * 0.45 - 0.35 : -0.35;
+    ctx.rotate(frontArmAngle);
+
+    // Рукав куртки
+    ctx.fillStyle = '#3c4340';
+    ctx.beginPath();
+    ctx.roundRect(-3, 0, 6.5, 17, 3);
+    ctx.fill();
+
+    // Кисть
+    ctx.fillStyle = '#dfb898';
+    ctx.fillRect(-2.5, 16, 5.5, 4);
+
+    // Фонарик в руке
+    ctx.fillStyle = '#181a19';
+    ctx.fillRect(-1, 18, 9, 3.5);
+    ctx.fillStyle = '#f2fce8';
+    ctx.fillRect(7, 17.5, 2, 4.5);
+    ctx.restore();
+
+    ctx.restore();
 }
 
 // --- ИГРОВОЙ ЦИКЛ ---
@@ -539,10 +656,12 @@ function update() {
     if (player.x < 30) player.x = 30;
     if (player.x > WORLD_WIDTH - player.width - 30) player.x = WORLD_WIDTH - player.width - 30;
 
+    // Обновление таймеров анимации
     if (player.isMoving && player.onGround) {
-        player.walkTimer += 0.05;
+        player.walkCycle += 0.22;
     } else {
-        player.walkTimer = 0;
+        player.walkCycle = 0;
+        player.idleTimer += 0.06;
     }
 
     // Плавное следование камеры
@@ -573,7 +692,7 @@ function render() {
     drawLogs();
 
     drawGround();
-    drawPlayer();
+    drawEthan();
 
     bushesFront.forEach(drawBush);
 }
@@ -588,4 +707,5 @@ gameLoop();
 </script>
 </body>
 </html>
+
 
