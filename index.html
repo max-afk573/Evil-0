@@ -449,15 +449,20 @@ const GROUND_Y = 455;
 const WATER_SURFACE_Y = 478;
 const GRAVITY = 0.65;
 
-// Параметры пистолета и перезарядки
+// Параметры пистолета и реалистичной перезарядки
 const MAGAZINE_SIZE = 12;
-const RELOAD_DURATION = 52; // ~0.85 сек при 60 fps
+const RELOAD_DURATION = 66; // ~1.1 сек при 60 fps
 let ammoInMag = MAGAZINE_SIZE;
 let reserveAmmo = 36;
 let isReloading = false;
 let reloadTimer = 0;
+let recoilOffset = 0;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
+
+// Выброшенные гильзы и выпавший при перезарядке магазин
+const casings = [];
+let droppedMag = null;
 
 // Река и деревянный мост в лесу
 const river = {
@@ -487,7 +492,7 @@ let isBagOpen = false;
 let worldTime = 0;
 
 function getPistolDescription() {
-    return `Компактный пистолет (${ammoInMag}/${reserveAmmo} патр.). Выстрел: F, перезарядка: R.`;
+    return `Компактный пистолет (${ammoInMag}/${reserveAmmo} патр.). Выстрел: F, перезарядка: R (сброс магазина + досыл).`;
 }
 
 // Сумка на 6 слотов (в 1-м слоте сразу пистолет, экипирован)
@@ -567,7 +572,7 @@ function showFeedback(text, duration = 65) {
 
 function updateAmmoHud() {
     if (isReloading) {
-        ammoDisplay.textContent = `ПАТРОНЫ: RELOAD (${ammoInMag}/${reserveAmmo})`;
+        ammoDisplay.textContent = `ПАТРОНЫ: ПЕРЕЗАРЯДКА (${ammoInMag}/${reserveAmmo})`;
         ammoDisplay.classList.add('low-ammo');
     } else {
         ammoDisplay.textContent = `ПАТРОНЫ: ${ammoInMag} / ${reserveAmmo}`;
@@ -593,6 +598,19 @@ function startReload() {
 
     isReloading = true;
     reloadTimer = RELOAD_DURATION;
+
+    // Выбрасываем старый магазин вниз и слегка назад/вбок
+    droppedMag = {
+        x: player.x + (player.dir === 1 ? player.width * 0.65 : player.width * 0.35),
+        y: player.y + 44,
+        vx: -player.dir * (1.2 + Math.random() * 0.8),
+        vy: -1.8,
+        angle: player.dir * 0.25,
+        vAngle: -player.dir * 0.09,
+        bounced: false,
+        life: 90
+    };
+
     updateAmmoHud();
 }
 
@@ -603,8 +621,9 @@ function finishReload() {
     reserveAmmo -= transferred;
     isReloading = false;
     reloadTimer = 0;
+    recoilOffset = 2.5; // лёгкий щелчок досыла затвора
     updateAmmoHud();
-    showFeedback(`Перезаряжено (${ammoInMag}/${reserveAmmo})`, 50);
+    showFeedback(`Магазин сменён (${ammoInMag}/${reserveAmmo})`, 50);
 }
 
 // --- ОТРИСОВКА ИКОНОК В СЛОТАХ СУМКИ ---
@@ -814,6 +833,7 @@ function shootPistol() {
 
     ammoInMag--;
     updateAmmoHud();
+    recoilOffset = 7.5;
 
     const muzzleX = player.x + (player.dir === 1 ? player.width + 18 : -18);
     const muzzleY = player.y + 39;
@@ -821,9 +841,22 @@ function shootPistol() {
     bullets.push({
         x: muzzleX,
         y: muzzleY,
-        vx: player.dir * 15,
+        vx: player.dir * 16,
         life: 60
     });
+
+    // Выброс гильзы вверх и назад относительно направления взгляда
+    casings.push({
+        x: player.x + player.width / 2 + player.dir * 6,
+        y: player.y + 37,
+        vx: -player.dir * (1.8 + Math.random() * 1.4),
+        vy: -3.2 - Math.random() * 1.4,
+        angle: Math.random() * Math.PI,
+        vAngle: player.dir * (0.28 + Math.random() * 0.16),
+        bounced: false,
+        life: 85
+    });
+
     muzzleFlash = 4;
 
     if (ammoInMag === 0 && reserveAmmo > 0) {
@@ -1760,9 +1793,27 @@ function drawEthanHD() {
 
     const shoulderX = 1;
     const shoulderY = -63;
-    const reloadDip = isReloading ? Math.sin((1 - reloadTimer / RELOAD_DURATION) * Math.PI) * 0.42 : 0;
+
+    // Фазы перезарядки: 0..0.45 опускает и вынимает магазин, 0.45..0.85 вставляет новый, 0.85..1 досылает
+    let reloadArmAngle = 0;
+    let magInserted = true;
+    if (isReloading) {
+        const p = 1 - (reloadTimer / RELOAD_DURATION);
+        if (p < 0.45) {
+            reloadArmAngle = (p / 0.45) * 0.48;
+            magInserted = p < 0.15;
+        } else if (p < 0.85) {
+            reloadArmAngle = 0.48 - ((p - 0.45) / 0.4) * 0.34;
+            magInserted = p >= 0.58;
+        } else {
+            reloadArmAngle = 0.14 - ((p - 0.85) / 0.15) * 0.14;
+            magInserted = true;
+        }
+    }
+
+    const recoilAngle = hasPistol ? -(recoilOffset * 0.025) : 0;
     const frontArmAngle = hasPistol
-        ? -1.25 + reloadDip
+        ? -1.25 + reloadArmAngle + recoilAngle
         : (player.isMoving ? armSwing * 0.35 + 0.32 : 0.32);
 
     const hipY = -36;
@@ -1924,6 +1975,9 @@ function drawEthanHD() {
     ctx.rotate(-frontArmAngle);
 
     if (hasPistol) {
+        const slideKick = hasPistol ? -recoilOffset * 0.45 : 0;
+
+        // Рукоятка
         ctx.fillStyle = '#1b1f1e';
         ctx.beginPath();
         ctx.moveTo(1.5, 1.5);
@@ -1933,6 +1987,13 @@ function drawEthanHD() {
         ctx.closePath();
         ctx.fill();
 
+        // Нижняя пятка магазина (если магазин вставлен)
+        if (magInserted) {
+            ctx.fillStyle = '#3e4643';
+            ctx.fillRect(0.2, 8.8, 5, 1.6);
+        }
+
+        // Спусковая скоба и курок
         ctx.strokeStyle = '#5c6662';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
@@ -1945,21 +2006,22 @@ function drawEthanHD() {
         ctx.fillStyle = '#9aa39e';
         ctx.fillRect(7.2, 2.2, 1.2, 3.2);
 
+        // Затвор и ствол с отдачей
         ctx.fillStyle = '#262c2a';
         ctx.beginPath();
-        ctx.roundRect(0.5, -3.8, 17, 5.8, 1.4);
+        ctx.roundRect(0.5 + slideKick, -3.8, 17, 5.8, 1.4);
         ctx.fill();
 
         ctx.fillStyle = '#75807b';
-        ctx.fillRect(1.5, -3, 15, 1.4);
+        ctx.fillRect(1.5 + slideKick, -3, 15, 1.4);
         ctx.fillStyle = '#161918';
-        ctx.fillRect(15.5, -5.2, 2, 1.6);
-        ctx.fillRect(2, -5.2, 1.6, 1.5);
+        ctx.fillRect(15.5 + slideKick, -5.2, 2, 1.6);
+        ctx.fillRect(2 + slideKick, -5.2, 1.6, 1.5);
 
         if (muzzleFlash > 0) {
             ctx.fillStyle = '#fff3a1';
             ctx.beginPath();
-            ctx.arc(20.5, -1, 7.5, 0, Math.PI * 2);
+            ctx.arc(20.5 + slideKick, -1, 7.5, 0, Math.PI * 2);
             ctx.fill();
         }
     } else if (hasMug) {
@@ -1993,6 +2055,35 @@ function drawEthanHD() {
     }
 }
 
+function drawCasingsAndDroppedMag() {
+    casings.forEach(c => {
+        const sx = c.x - cameraX;
+        if (sx < -30 || sx > canvas.width + 30) return;
+
+        ctx.save();
+        ctx.translate(sx, c.y);
+        ctx.rotate(c.angle);
+        ctx.fillStyle = '#d4af37';
+        ctx.fillRect(-2.5, -1, 5, 2);
+        ctx.restore();
+    });
+
+    if (droppedMag) {
+        const sx = droppedMag.x - cameraX;
+        if (sx >= -30 && sx <= canvas.width + 30) {
+            ctx.save();
+            ctx.translate(sx, droppedMag.y);
+            ctx.rotate(droppedMag.angle);
+            ctx.fillStyle = '#252b29';
+            ctx.fillRect(-2.5, -5, 5, 10);
+            ctx.strokeStyle = '#5c6662';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-2.5, -5, 5, 10);
+            ctx.restore();
+        }
+    }
+}
+
 function drawBullets() {
     bullets.forEach(b => {
         const sx = b.x - cameraX;
@@ -2009,6 +2100,10 @@ function update() {
     if (isBagOpen) return;
     worldTime++;
 
+    if (recoilOffset > 0) {
+        recoilOffset = Math.max(0, recoilOffset - 1.4);
+    }
+
     if (isReloading) {
         reloadTimer--;
         if (reloadTimer <= 0) {
@@ -2021,6 +2116,57 @@ function update() {
         if (actionFeedbackTimer === 0) {
             actionFeedbackText = '';
         }
+    }
+
+    // Физика гильз
+    for (let i = casings.length - 1; i >= 0; i--) {
+        const c = casings[i];
+        c.vy += 0.26;
+        c.x += c.vx;
+        c.y += c.vy;
+        c.angle += c.vAngle;
+        c.life--;
+
+        const floorY = getSupportYAt(c.x - 2, 4);
+        if (c.y >= floorY - 1) {
+            c.y = floorY - 1;
+            if (!c.bounced) {
+                c.vy = -c.vy * 0.35;
+                c.vx *= 0.55;
+                c.vAngle *= 0.5;
+                c.bounced = true;
+            } else {
+                c.vy = 0;
+                c.vx *= 0.82;
+                c.vAngle = 0;
+            }
+        }
+        if (c.life <= 0) casings.splice(i, 1);
+    }
+
+    // Физика сброшенного магазина
+    if (droppedMag) {
+        droppedMag.vy += 0.28;
+        droppedMag.x += droppedMag.vx;
+        droppedMag.y += droppedMag.vy;
+        droppedMag.angle += droppedMag.vAngle;
+        droppedMag.life--;
+
+        const floorY = getSupportYAt(droppedMag.x - 3, 6);
+        if (droppedMag.y >= floorY - 3) {
+            droppedMag.y = floorY - 3;
+            if (!droppedMag.bounced) {
+                droppedMag.vy = -droppedMag.vy * 0.25;
+                droppedMag.vx *= 0.5;
+                droppedMag.vAngle *= 0.4;
+                droppedMag.bounced = true;
+            } else {
+                droppedMag.vy = 0;
+                droppedMag.vx *= 0.8;
+                droppedMag.vAngle = 0;
+            }
+        }
+        if (droppedMag.life <= 0) droppedMag = null;
     }
 
     fireflies.forEach(f => {
@@ -2138,6 +2284,7 @@ function render() {
     drawBridgeLanterns();
     drawBridgeDeckAndFrontRail();
 
+    drawCasingsAndDroppedMag();
     drawEthanHD();
     drawBullets();
     drawFallingLeaves();
