@@ -514,11 +514,11 @@ for (let i = 0; i < 48; i++) {
 }
 
 const waterfallMist = [];
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 8; i++) {
     waterfallMist.push({
-        offsetX: (Math.random() - 0.5) * 24,
+        offsetX: (Math.random() - 0.5) * 14,
         phase: Math.random() * Math.PI * 2,
-        r: 2.5 + Math.random() * 3
+        r: 1.8 + Math.random() * 2
     });
 }
 
@@ -1382,37 +1382,17 @@ function drawRiverAndBridgeBack() {
     const bridgeBounce = playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0;
 
     if (rEnd > -80 && rStart < canvas.width + 80) {
-        // Компактный водопад по центру реки на дальнем берегу: не высокий столб, а аккуратный каскад в глубине
-        const wfW = 24;
+        // Меньше = подальше: компактный и узкий водопад по центру реки
+        const wfW = 14;
         const wfX = rStart + rWidth * 0.5 - wfW / 2;
-        const cliffLeft = wfX - 18;
-        const cliffW = wfW + 36;
-        const cliffTop = GROUND_Y - 34;
+        const wfTop = GROUND_Y - 22;
 
-        // Каменистый берег и земля у истока водопада
-        ctx.fillStyle = '#18211d';
-        ctx.beginPath();
-        ctx.moveTo(cliffLeft, WATER_SURFACE_Y - 2);
-        ctx.lineTo(cliffLeft + 5, cliffTop + 6);
-        ctx.lineTo(cliffLeft + cliffW * 0.5, cliffTop);
-        ctx.lineTo(cliffLeft + cliffW - 4, cliffTop + 7);
-        ctx.lineTo(cliffLeft + cliffW, WATER_SURFACE_Y - 2);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#262018';
-        ctx.fillRect(cliffLeft + 4, cliffTop + 3, cliffW - 8, 5);
-        ctx.fillStyle = '#1d3826';
-        drawCircle(cliffLeft + 7, cliffTop + 5, 7);
-        drawCircle(cliffLeft + cliffW - 7, cliffTop + 5, 7);
-
-        // Короткий, плотный поток воды
-        ctx.fillStyle = '#235363';
-        ctx.fillRect(wfX, cliffTop + 6, wfW, WATER_SURFACE_Y - (cliffTop + 6) + 2);
+        ctx.fillStyle = '#225263';
+        ctx.fillRect(wfX, wfTop, wfW, WATER_SURFACE_Y - wfTop + 2);
         ctx.fillStyle = 'rgba(210, 240, 245, 0.28)';
-        for (let s = 0; s < 4; s++) {
-            const sy = cliffTop + 8 + ((worldTime * 2.2 + s * 10) % (WATER_SURFACE_Y - cliffTop - 6));
-            ctx.fillRect(wfX + 4 + s * 5, sy, 2, 7);
+        for (let s = 0; s < 3; s++) {
+            const sy = wfTop + 2 + ((worldTime * 2 + s * 8) % (WATER_SURFACE_Y - wfTop));
+            ctx.fillRect(wfX + 2 + s * 4, sy, 1.5, 6);
         }
 
         const waterGrad = ctx.createLinearGradient(0, WATER_SURFACE_Y, 0, canvas.height);
@@ -1422,10 +1402,9 @@ function drawRiverAndBridgeBack() {
         ctx.fillStyle = waterGrad;
         ctx.fillRect(rStart, WATER_SURFACE_Y, rWidth, canvas.height - WATER_SURFACE_Y);
 
-        // Лёгкая пена в месте падения воды
         waterfallMist.forEach(m => {
-            const mx = wfX + wfW / 2 + m.offsetX + Math.sin(worldTime * 0.04 + m.phase) * 2.5;
-            const my = WATER_SURFACE_Y + 1 + Math.cos(worldTime * 0.05 + m.phase) * 1.2;
+            const mx = wfX + wfW / 2 + m.offsetX + Math.sin(worldTime * 0.04 + m.phase) * 2;
+            const my = WATER_SURFACE_Y + 1 + Math.cos(worldTime * 0.05 + m.phase) * 1;
             ctx.fillStyle = 'rgba(205, 235, 242, 0.14)';
             drawCircle(mx, my, m.r);
         });
