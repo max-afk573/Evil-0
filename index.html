@@ -37,7 +37,7 @@
             position: absolute;
             inset: 0;
             pointer-events: none;
-            box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.75);
+            box-shadow: inset 0 0 85px rgba(0, 0, 0, 0.78);
             z-index: 8;
         }
         canvas {
@@ -455,6 +455,11 @@ const bridge = {
     thickness: 10
 };
 
+const bridgeLantern = {
+    x: bridge.x - 16,
+    y: GROUND_Y - 118
+};
+
 let cameraX = 0;
 let isBagOpen = false;
 let worldTime = 0;
@@ -492,7 +497,7 @@ let muzzleFlash = 0;
 
 // Атмосферные лесные светлячки и падающие листья/хвоя
 const fireflies = [];
-for (let i = 0; i < 44; i++) {
+for (let i = 0; i < 46; i++) {
     fireflies.push({
         x: Math.random() * WORLD_WIDTH,
         y: 175 + Math.random() * 255,
@@ -504,7 +509,7 @@ for (let i = 0; i < 44; i++) {
 }
 
 const fallingLeaves = [];
-for (let i = 0; i < 28; i++) {
+for (let i = 0; i < 30; i++) {
     fallingLeaves.push({
         x: Math.random() * WORLD_WIDTH,
         y: Math.random() * GROUND_Y,
@@ -777,6 +782,7 @@ const backgroundTrees = [];
 const midTrees = [];
 const mainTrees = [];
 const logs = [];
+const stumps = [];
 const bushesBack = [];
 const bushesFront = [];
 
@@ -831,7 +837,13 @@ logPositions.forEach((lx, i) => {
     }
 });
 
-for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 115) {
+[430, 1080, 1930, 2440].forEach(sx => {
+    if (!isNearRiver(sx, 75)) {
+        stumps.push({ x: sx, width: 28, height: 18 });
+    }
+});
+
+for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 110) {
     const offset = Math.sin(bx) * 35;
     const finalX = bx + offset;
     if (isNearRiver(finalX, 65)) continue;
@@ -839,7 +851,8 @@ for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 115) {
     const bushObj = {
         x: finalX,
         size: 25 + Math.abs(Math.cos(bx)) * 14,
-        berries: (Math.floor(bx) % 3 === 0)
+        berries: (Math.floor(bx) % 3 === 0),
+        fern: (Math.floor(bx) % 4 === 0)
     };
     if (Math.floor(bx) % 2 === 0) {
         bushesBack.push(bushObj);
@@ -884,6 +897,24 @@ function drawSkyAndMoon() {
     ctx.beginPath();
     ctx.arc(moonX, 95, 28, 0, Math.PI * 2);
     ctx.fill();
+
+    // Мягкие лунные лучи сквозь кроны
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+        const rayX = ((i * 420 - cameraX * 0.25) % (canvas.width + 260)) - 80;
+        const rayGrad = ctx.createLinearGradient(rayX, 40, rayX + 120, GROUND_Y);
+        rayGrad.addColorStop(0, 'rgba(195, 225, 212, 0.055)');
+        rayGrad.addColorStop(1, 'rgba(195, 225, 212, 0)');
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(rayX, 40);
+        ctx.lineTo(rayX + 75, 40);
+        ctx.lineTo(rayX + 210, GROUND_Y);
+        ctx.lineTo(rayX + 95, GROUND_Y);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
 }
 
 function drawBackgroundForest() {
@@ -1086,6 +1117,26 @@ function drawCircle(cx, cy, r) {
     ctx.fill();
 }
 
+function drawStumps() {
+    stumps.forEach(st => {
+        const sx = st.x - cameraX;
+        if (sx < -80 || sx > canvas.width + 80) return;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(sx, GROUND_Y + 2, st.width * 0.65, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#2d1e15';
+        ctx.fillRect(sx - st.width / 2, GROUND_Y - st.height, st.width, st.height);
+
+        ctx.fillStyle = '#7c5d43';
+        ctx.beginPath();
+        ctx.ellipse(sx, GROUND_Y - st.height, st.width / 2, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
 function drawLogs() {
     logs.forEach(log => {
         const sx = log.x - cameraX;
@@ -1154,6 +1205,18 @@ function drawBush(bush) {
     const r = bush.size;
     const by = GROUND_Y + 2;
 
+    if (bush.fern) {
+        ctx.strokeStyle = '#1f472d';
+        ctx.lineWidth = 2.2;
+        for (let a = -3; a <= 3; a++) {
+            ctx.beginPath();
+            ctx.moveTo(sx, by);
+            ctx.quadraticCurveTo(sx + a * 5, by - r * 0.65, sx + a * 9, by - r * 0.35);
+            ctx.stroke();
+        }
+        return;
+    }
+
     ctx.fillStyle = '#11291b';
     drawCircle(sx - r * 0.6, by - r * 0.45, r * 0.65);
     drawCircle(sx + r * 0.6, by - r * 0.45, r * 0.65);
@@ -1183,11 +1246,41 @@ function drawReedsAt(baseX, baseY) {
     }
 }
 
+function drawBridgeLantern() {
+    const lx = bridgeLantern.x - cameraX;
+    const ly = bridgeLantern.y;
+    if (lx < -180 || lx > canvas.width + 180) return;
+
+    // Мягкий тёплый свет фонаря
+    const flicker = 0.94 + Math.sin(worldTime * 0.14) * 0.06;
+    const glow = ctx.createRadialGradient(lx, ly + 10, 4, lx, ly + 10, 145 * flicker);
+    glow.addColorStop(0, 'rgba(255, 205, 115, 0.26)');
+    glow.addColorStop(1, 'rgba(255, 205, 115, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(lx, ly + 10, 145 * flicker, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Столб фонаря
+    ctx.fillStyle = '#222625';
+    ctx.fillRect(lx - 3, ly, 6, GROUND_Y - ly);
+
+    // Кронштейн и плафон
+    ctx.fillRect(lx - 3, ly, 14, 4);
+    ctx.fillStyle = '#ffe599';
+    ctx.fillRect(lx + 6, ly + 4, 8, 11);
+    ctx.fillStyle = '#222625';
+    ctx.fillRect(lx + 4, ly + 2, 12, 3);
+}
+
 function drawRiverAndBridgeBack() {
     const rStart = river.startX - cameraX;
     const rEnd = river.endX - cameraX;
     const rWidth = rEnd - rStart;
     const bX = bridge.x - cameraX;
+    const playerCenter = player.x + player.width / 2;
+    const playerOnBridge = playerCenter >= bridge.x && playerCenter <= bridge.x + bridge.width && player.onGround;
+    const bridgeBounce = playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0;
 
     if (rEnd > -60 && rStart < canvas.width + 60) {
         const waterGrad = ctx.createLinearGradient(0, WATER_SURFACE_Y, 0, canvas.height);
@@ -1197,7 +1290,6 @@ function drawRiverAndBridgeBack() {
         ctx.fillStyle = waterGrad;
         ctx.fillRect(rStart, WATER_SURFACE_Y, rWidth, canvas.height - WATER_SURFACE_Y);
 
-        // Небольшой каскад/водопад на заднем плане реки
         const wfX = rStart + rWidth * 0.45;
         const wfW = 36;
         ctx.fillStyle = '#1b3d4a';
@@ -1208,7 +1300,6 @@ function drawRiverAndBridgeBack() {
             ctx.fillRect(wfX + 5 + s * 6, sy, 2.5, 8);
         }
 
-        // Отражение лунного света на воде
         ctx.fillStyle = 'rgba(195, 225, 232, 0.08)';
         for (let row = 0; row < 5; row++) {
             const ry = WATER_SURFACE_Y + 8 + row * 12;
@@ -1230,6 +1321,17 @@ function drawRiverAndBridgeBack() {
             ctx.stroke();
         }
 
+        // Лёгкая рябь на воде под шагами Итана на мосту
+        if (playerOnBridge) {
+            const pScreenX = playerCenter - cameraX;
+            const stepRipple = 12 + ((worldTime * 0.6) % 24);
+            ctx.strokeStyle = 'rgba(205, 235, 242, 0.28)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.ellipse(pScreenX, WATER_SURFACE_Y + 8, stepRipple, stepRipple * 0.28, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
         drawReedsAt(rStart + 14, WATER_SURFACE_Y + 2);
         drawReedsAt(rEnd - 14, WATER_SURFACE_Y + 2);
 
@@ -1241,12 +1343,13 @@ function drawRiverAndBridgeBack() {
     }
 
     if (bX + bridge.width > -60 && bX < canvas.width + 60) {
+        const deckY = bridge.deckY + bridgeBounce;
         const pilings = [bX + 24, bX + 105, bX + 185, bX + bridge.width - 24];
         pilings.forEach((px, idxP) => {
             ctx.fillStyle = '#241810';
-            ctx.fillRect(px - 6, bridge.deckY + bridge.thickness - 2, 12, canvas.height - bridge.deckY);
+            ctx.fillRect(px - 6, deckY + bridge.thickness - 2, 12, canvas.height - deckY);
             ctx.fillStyle = '#362418';
-            ctx.fillRect(px - 6, bridge.deckY + bridge.thickness - 2, 4, canvas.height - bridge.deckY);
+            ctx.fillRect(px - 6, deckY + bridge.thickness - 2, 4, canvas.height - deckY);
 
             const rippleR = 9 + ((worldTime * 0.08 + idxP * 4) % 9);
             ctx.strokeStyle = 'rgba(190, 225, 235, 0.2)';
@@ -1259,13 +1362,13 @@ function drawRiverAndBridgeBack() {
         ctx.strokeStyle = '#3b271a';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(bX + 8, bridge.deckY - 26);
-        ctx.lineTo(bX + bridge.width - 8, bridge.deckY - 26);
+        ctx.moveTo(bX + 8, deckY - 26);
+        ctx.lineTo(bX + bridge.width - 8, deckY - 26);
         ctx.stroke();
 
         for (let rx = bX + 12; rx <= bX + bridge.width - 12; rx += 44) {
             ctx.fillStyle = '#332216';
-            ctx.fillRect(rx - 3, bridge.deckY - 28, 6, 28);
+            ctx.fillRect(rx - 3, deckY - 28, 6, 28);
         }
     }
 }
@@ -1274,31 +1377,35 @@ function drawBridgeDeckAndFrontRail() {
     const bX = bridge.x - cameraX;
     if (bX + bridge.width < -60 || bX > canvas.width + 60) return;
 
+    const playerCenter = player.x + player.width / 2;
+    const playerOnBridge = playerCenter >= bridge.x && playerCenter <= bridge.x + bridge.width && player.onGround;
+    const deckY = bridge.deckY + (playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0);
+
     ctx.fillStyle = '#4a3222';
-    ctx.fillRect(bX, bridge.deckY, bridge.width, bridge.thickness);
+    ctx.fillRect(bX, deckY, bridge.width, bridge.thickness);
 
     ctx.strokeStyle = '#26180f';
     ctx.lineWidth = 2;
     for (let px = bX; px <= bX + bridge.width; px += 16) {
         ctx.beginPath();
-        ctx.moveTo(px, bridge.deckY);
-        ctx.lineTo(px, bridge.deckY + bridge.thickness);
+        ctx.moveTo(px, deckY);
+        ctx.lineTo(px, deckY + bridge.thickness);
         ctx.stroke();
     }
 
     ctx.fillStyle = '#63442f';
-    ctx.fillRect(bX, bridge.deckY, bridge.width, 3);
+    ctx.fillRect(bX, deckY, bridge.width, 3);
 
     ctx.strokeStyle = '#4f3524';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(bX + 6, bridge.deckY - 22);
-    ctx.lineTo(bX + bridge.width - 6, bridge.deckY - 22);
+    ctx.moveTo(bX + 6, deckY - 22);
+    ctx.lineTo(bX + bridge.width - 6, deckY - 22);
     ctx.stroke();
 
     for (let rx = bX + 10; rx <= bX + bridge.width - 10; rx += 44) {
         ctx.fillStyle = '#472f20';
-        ctx.fillRect(rx - 3.5, bridge.deckY - 24, 7, 24);
+        ctx.fillRect(rx - 3.5, deckY - 24, 7, 24);
     }
 }
 
@@ -1312,7 +1419,6 @@ function drawGround() {
         ctx.fillRect(0, GROUND_Y, leftW, canvas.height - GROUND_Y);
         ctx.fillStyle = '#182b20';
         ctx.fillRect(0, GROUND_Y, leftW, 8);
-        // Лесная тропинка вдоль берега
         ctx.fillStyle = '#232018';
         ctx.fillRect(0, GROUND_Y + 8, leftW, 7);
     }
@@ -1749,11 +1855,13 @@ function render() {
     });
 
     bushesBack.forEach(drawBush);
+    drawStumps();
     drawLogs();
     drawChest();
 
     drawRiverAndBridgeBack();
     drawGround();
+    drawBridgeLantern();
     drawBridgeDeckAndFrontRail();
 
     drawEthanHD();
