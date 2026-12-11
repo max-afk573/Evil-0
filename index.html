@@ -514,11 +514,11 @@ for (let i = 0; i < 48; i++) {
 }
 
 const waterfallMist = [];
-for (let i = 0; i < 16; i++) {
+for (let i = 0; i < 14; i++) {
     waterfallMist.push({
-        offsetX: (Math.random() - 0.5) * 40,
+        offsetX: (Math.random() - 0.5) * 28,
         phase: Math.random() * Math.PI * 2,
-        r: 4 + Math.random() * 5.5
+        r: 2.5 + Math.random() * 3.5
     });
 }
 
@@ -1382,37 +1382,42 @@ function drawRiverAndBridgeBack() {
     const bridgeBounce = playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0;
 
     if (rEnd > -80 && rStart < canvas.width + 80) {
-        // Водопад и утёс ровно по центру реки, чуть в глубине
-        const wfW = 30;
+        // Дальний каскад и утёс: выше к горизонту, меньше по масштабу и приглушённее в тумане
+        const wfW = 18;
         const wfX = rStart + rWidth * 0.5 - wfW / 2;
 
-        const cliffLeft = wfX - 18;
-        const cliffW = wfW + 36;
-        const cliffTop = GROUND_Y - 54;
-        ctx.fillStyle = '#171f1b';
+        const cliffLeft = wfX - 24;
+        const cliffW = wfW + 48;
+        const cliffTop = GROUND_Y - 102;
+        ctx.fillStyle = '#121b17';
         ctx.beginPath();
-        ctx.moveTo(cliffLeft, GROUND_Y + 4);
-        ctx.lineTo(cliffLeft + 6, cliffTop + 10);
+        ctx.moveTo(cliffLeft, WATER_SURFACE_Y - 6);
+        ctx.lineTo(cliffLeft + 8, cliffTop + 14);
         ctx.lineTo(cliffLeft + cliffW * 0.5, cliffTop);
-        ctx.lineTo(cliffLeft + cliffW - 4, cliffTop + 12);
-        ctx.lineTo(cliffLeft + cliffW, GROUND_Y + 4);
+        ctx.lineTo(cliffLeft + cliffW - 6, cliffTop + 16);
+        ctx.lineTo(cliffLeft + cliffW, WATER_SURFACE_Y - 6);
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = '#282219';
-        ctx.fillRect(cliffLeft + 4, cliffTop + 4, cliffW - 8, 8);
-        ctx.fillStyle = '#1e3b28';
-        ctx.fillRect(cliffLeft + 3, cliffTop + 1, cliffW - 6, 5);
-        drawCircle(cliffLeft + 4, cliffTop + 6, 9);
-        drawCircle(cliffLeft + cliffW - 4, cliffTop + 7, 10);
+        // Земля и мох на дальней возвышенности
+        ctx.fillStyle = '#1e221b';
+        ctx.fillRect(cliffLeft + 6, cliffTop + 8, cliffW - 12, 6);
+        ctx.fillStyle = '#172e21';
+        drawCircle(cliffLeft + 10, cliffTop + 10, 8);
+        drawCircle(cliffLeft + cliffW - 10, cliffTop + 11, 8);
 
-        ctx.fillStyle = '#1b3d4a';
-        ctx.fillRect(wfX, cliffTop + 6, wfW, WATER_SURFACE_Y - (cliffTop + 6) + 8);
-        ctx.fillStyle = 'rgba(215, 240, 245, 0.28)';
-        for (let s = 0; s < 4; s++) {
-            const sy = cliffTop + 8 + ((worldTime * 2.5 + s * 13) % (WATER_SURFACE_Y - cliffTop));
-            ctx.fillRect(wfX + 4 + s * 7, sy, 2.2, 10);
+        // Тонкий приглушённый поток вдалеке
+        ctx.fillStyle = 'rgba(42, 92, 108, 0.55)';
+        ctx.fillRect(wfX, cliffTop + 12, wfW, WATER_SURFACE_Y - (cliffTop + 12));
+        ctx.fillStyle = 'rgba(190, 225, 232, 0.16)';
+        for (let s = 0; s < 3; s++) {
+            const sy = cliffTop + 14 + ((worldTime * 1.6 + s * 18) % (WATER_SURFACE_Y - cliffTop - 10));
+            ctx.fillRect(wfX + 3 + s * 5, sy, 1.5, 7);
         }
+
+        // Лёгкий дымковый слой между дальним водопадом и передним планом реки
+        ctx.fillStyle = 'rgba(26, 44, 37, 0.35)';
+        ctx.fillRect(rStart, cliffTop + 20, rWidth, WATER_SURFACE_Y - (cliffTop + 20));
 
         const waterGrad = ctx.createLinearGradient(0, WATER_SURFACE_Y, 0, canvas.height);
         waterGrad.addColorStop(0, '#142d38');
@@ -1422,9 +1427,9 @@ function drawRiverAndBridgeBack() {
         ctx.fillRect(rStart, WATER_SURFACE_Y, rWidth, canvas.height - WATER_SURFACE_Y);
 
         waterfallMist.forEach(m => {
-            const mx = wfX + wfW / 2 + m.offsetX + Math.sin(worldTime * 0.04 + m.phase) * 4;
-            const my = WATER_SURFACE_Y + Math.cos(worldTime * 0.05 + m.phase) * 2;
-            ctx.fillStyle = 'rgba(195, 230, 238, 0.13)';
+            const mx = wfX + wfW / 2 + m.offsetX + Math.sin(worldTime * 0.04 + m.phase) * 3;
+            const my = WATER_SURFACE_Y - 2 + Math.cos(worldTime * 0.05 + m.phase) * 1.5;
+            ctx.fillStyle = 'rgba(185, 220, 228, 0.08)';
             drawCircle(mx, my, m.r);
         });
 
