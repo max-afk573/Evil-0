@@ -649,11 +649,12 @@ const GRAVITY = 0.65;
 
 // Зона сарая на месте спавна Итана
 const shed = {
-    x: 95,
-    width: 260,
-    topY: 222,
-    doorStartX: 282,
-    doorEndX: 344
+    x: 92,
+    width: 274,
+    ridgeY: 196,
+    eaveY: 244,
+    doorStartX: 286,
+    doorEndX: 350
 };
 
 // Параметры пистолета в стиле Resident Evil 2 (12 в магазине + 1 в патроннике)
@@ -776,7 +777,7 @@ let muzzleFlash = 0;
 const fireflies = [];
 for (let i = 0; i < 48; i++) {
     const fx = Math.random() * WORLD_WIDTH;
-    if (fx >= shed.x - 10 && fx <= shed.x + shed.width + 10) continue;
+    if (fx >= shed.x - 16 && fx <= shed.x + shed.width + 16) continue;
     fireflies.push({
         x: fx,
         y: 195 + Math.random() * 235,
@@ -799,7 +800,7 @@ for (let i = 0; i < 42; i++) {
 
 // Персонаж спавнится внутри сарая
 const player = {
-    x: 185,
+    x: 175,
     y: GROUND_Y - 92,
     width: 44,
     height: 92,
@@ -815,7 +816,7 @@ const player = {
 
 function isPlayerInsideShed() {
     const center = player.x + player.width / 2;
-    return center >= shed.x && center <= shed.x + shed.width;
+    return center >= shed.x - 12 && center <= shed.x + shed.width + 12;
 }
 
 function showFeedback(text, duration = 65) {
@@ -1338,7 +1339,7 @@ function isNearRiver(x, margin = 65) {
     return x > river.startX - margin && x < river.endX + margin;
 }
 
-function isNearShed(x, margin = 52) {
+function isNearShed(x, margin = 64) {
     return x > shed.x - margin && x < shed.x + shed.width + margin;
 }
 
@@ -1351,7 +1352,7 @@ for (let x = -140; x < WORLD_WIDTH + 260; x += 44) {
 }
 
 for (let x = 20; x < WORLD_WIDTH - 20; x += 95) {
-    if (isNearRiver(x, 85) || isNearShed(x, 45)) continue;
+    if (isNearRiver(x, 85) || isNearShed(x, 56)) continue;
     midTrees.push({
         x: x + Math.cos(x * 1.3) * 18,
         trunkH: 105 + (Math.abs(Math.sin(x * 7.13)) * 48),
@@ -1364,7 +1365,7 @@ let cursorX = 50;
 let idx = 0;
 
 while (cursorX < WORLD_WIDTH - 70) {
-    if (!isNearRiver(cursorX, 82) && !isNearShed(cursorX, 55)) {
+    if (!isNearRiver(cursorX, 82) && !isNearShed(cursorX, 66)) {
         const type = treeTypes[idx % treeTypes.length];
         const scale = 0.88 + (Math.abs(Math.sin(cursorX * 0.13)) * 0.36);
         const crownTopY = GROUND_Y - (type === 'spruce' ? 245 : type === 'birch' ? 205 : 185) * scale;
@@ -1399,9 +1400,9 @@ for (let i = 0; i < 24; i++) {
     fallingLeaves[i].y = fallingLeaves[i].y + Math.random() * (GROUND_Y - fallingLeaves[i].y);
 }
 
-const logPositions = [360, 890, 1240, 2020, 2680];
+const logPositions = [395, 890, 1240, 2020, 2680];
 logPositions.forEach((lx, i) => {
-    if (!isNearRiver(lx, 100) && !isNearShed(lx, 40)) {
+    if (!isNearRiver(lx, 100) && !isNearShed(lx, 45)) {
         logs.push({
             x: lx,
             width: 95 + (i % 2) * 30,
@@ -1412,7 +1413,7 @@ logPositions.forEach((lx, i) => {
 });
 
 [430, 1080, 1930, 2440].forEach(sx => {
-    if (!isNearRiver(sx, 85) && !isNearShed(sx, 40)) {
+    if (!isNearRiver(sx, 85) && !isNearShed(sx, 45)) {
         stumps.push({ x: sx, width: 28, height: 18 });
     }
 });
@@ -1420,7 +1421,7 @@ logPositions.forEach((lx, i) => {
 for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 110) {
     const offset = Math.sin(bx) * 35;
     const finalX = bx + offset;
-    if (isNearRiver(finalX, 85) || isNearShed(finalX, 45)) continue;
+    if (isNearRiver(finalX, 85) || isNearShed(finalX, 55)) continue;
 
     const bushObj = {
         x: finalX,
@@ -1533,49 +1534,93 @@ function drawBackgroundForest() {
     }
 }
 
-// --- ОТРИСОВКА САРАЯ (ЗОНА СПАВНА ИТОНА) ---
+// --- ПРОРАБОТАННЫЙ САРАЙ НА МЕСТЕ СПАВНА ИТОНА ---
 function drawShedBack() {
     const sx = shed.x - cameraX;
-    if (sx + shed.width < -120 || sx > canvas.width + 120) return;
+    if (sx + shed.width < -160 || sx > canvas.width + 160) return;
 
-    const wallTopY = shed.topY + 26;
-    const wallH = GROUND_Y - wallTopY;
+    const eaveY = shed.eaveY;
+    const ridgeY = shed.ridgeY;
+    const midX = sx + shed.width * 0.5;
+    const wallH = GROUND_Y - eaveY;
 
-    // Внутренняя тёмная стена сарая с досками
-    ctx.fillStyle = '#1b130d';
-    ctx.fillRect(sx, wallTopY, shed.width, wallH);
-
-    for (let px = sx; px < sx + shed.width; px += 16) {
-        ctx.fillStyle = ((px / 16) % 2 === 0) ? '#261b12' : '#21170f';
-        ctx.fillRect(px + 1, wallTopY, 14, wallH);
-        ctx.fillStyle = '#140e09';
-        ctx.fillRect(px + 15, wallTopY, 1, wallH);
-    }
-
-    // Небольшое окно с переплётом и лунным светом внутри сарая
-    const winX = sx + 48;
-    const winY = wallTopY + 34;
-    const winW = 54;
-    const winH = 44;
-
-    const winGlow = ctx.createLinearGradient(winX, winY, winX + 35, GROUND_Y);
-    winGlow.addColorStop(0, 'rgba(195, 225, 215, 0.14)');
-    winGlow.addColorStop(1, 'rgba(195, 225, 215, 0)');
-    ctx.fillStyle = winGlow;
+    // Тень за сараем на земле
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
-    ctx.moveTo(winX, winY);
-    ctx.lineTo(winX + winW, winY);
-    ctx.lineTo(winX + winW + 45, GROUND_Y);
-    ctx.lineTo(winX - 15, GROUND_Y);
+    ctx.ellipse(midX, GROUND_Y + 3, shed.width * 0.56, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Фронтонный треугольник под крышей с досками
+    ctx.fillStyle = '#241810';
+    ctx.beginPath();
+    ctx.moveTo(sx + 6, eaveY);
+    ctx.lineTo(midX, ridgeY + 8);
+    ctx.lineTo(sx + shed.width - 6, eaveY);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#162622';
+    // Основная внутренняя стена сарая с досками разных оттенков
+    const plankShades = ['#291c13', '#221710', '#2e2016', '#1f150e', '#261a12'];
+    const plankW = 14;
+    let pIdx = 0;
+    for (let px = sx + 4; px < sx + shed.width - 4; px += plankW) {
+        const w = Math.min(plankW - 1, sx + shed.width - 4 - px);
+        if (w <= 0) break;
+        ctx.fillStyle = plankShades[pIdx % plankShades.length];
+        ctx.fillRect(px, eaveY, w, wallH);
+
+        // Тёмный шов между досками
+        ctx.fillStyle = '#120b07';
+        ctx.fillRect(px + w, eaveY, 1.5, wallH);
+
+        // Шляпки гвоздей
+        ctx.fillStyle = '#574a40';
+        ctx.fillRect(px + w * 0.45, eaveY + 12, 1.8, 1.8);
+        ctx.fillRect(px + w * 0.45, GROUND_Y - 18, 1.8, 1.8);
+        pIdx++;
+    }
+
+    // Горизонтальные прожилины/брусья на задней стене для глубины
+    ctx.fillStyle = '#1b120c';
+    ctx.fillRect(sx + 4, eaveY + 56, shed.width - 8, 5);
+    ctx.fillRect(sx + 4, GROUND_Y - 52, shed.width - 8, 5);
+
+    // Окно слева с рамой, подоконником и лунным светом
+    const winX = sx + 42;
+    const winY = eaveY + 34;
+    const winW = 58;
+    const winH = 46;
+
+    const winBeam = ctx.createLinearGradient(winX + winW * 0.5, winY, winX + winW * 0.7, GROUND_Y);
+    winBeam.addColorStop(0, 'rgba(205, 232, 224, 0.16)');
+    winBeam.addColorStop(1, 'rgba(205, 232, 224, 0)');
+    ctx.fillStyle = winBeam;
+    ctx.beginPath();
+    ctx.moveTo(winX + 4, winY + 4);
+    ctx.lineTo(winX + winW - 4, winY + 4);
+    ctx.lineTo(winX + winW + 58, GROUND_Y);
+    ctx.lineTo(winX - 18, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#152724';
     ctx.fillRect(winX, winY, winW, winH);
-    ctx.strokeStyle = '#4a3423';
-    ctx.lineWidth = 3.5;
+
+    // Отражение на стекле
+    ctx.fillStyle = 'rgba(215, 240, 232, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(winX + 6, winY + winH - 4);
+    ctx.lineTo(winX + 24, winY + 4);
+    ctx.lineTo(winX + 34, winY + 4);
+    ctx.lineTo(winX + 16, winY + winH - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Рама и переплёт окна
+    ctx.strokeStyle = '#5c412c';
+    ctx.lineWidth = 4;
     ctx.strokeRect(winX, winY, winW, winH);
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(winX + winW / 2, winY);
     ctx.lineTo(winX + winW / 2, winY + winH);
@@ -1583,75 +1628,163 @@ function drawShedBack() {
     ctx.lineTo(winX + winW, winY + winH / 2);
     ctx.stroke();
 
-    // Полка и старые ящики у левой стены
-    ctx.fillStyle = '#3b291c';
-    ctx.fillRect(sx + 12, wallTopY + 18, 86, 5);
-    ctx.fillStyle = '#2d1f15';
-    ctx.fillRect(sx + 18, wallTopY + 6, 16, 12);
-    ctx.fillStyle = '#573d29';
-    ctx.fillRect(sx + 42, wallTopY + 8, 12, 10);
+    // Подоконник
+    ctx.fillStyle = '#6e4e35';
+    ctx.fillRect(winX - 5, winY + winH, winW + 10, 6);
 
-    ctx.fillStyle = '#473121';
-    ctx.fillRect(sx + 14, GROUND_Y - 22, 34, 22);
-    ctx.strokeStyle = '#24170e';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(sx + 14, GROUND_Y - 22, 34, 22);
+    // Полка с банками/коробками у левой стены
+    ctx.fillStyle = '#4a3322';
+    ctx.fillRect(sx + 10, eaveY + 18, 92, 6);
+    ctx.fillStyle = '#261a12';
+    ctx.fillRect(sx + 10, eaveY + 24, 5, 10);
+    ctx.fillRect(sx + 94, eaveY + 24, 5, 10);
 
-    // Тёплый подвесной фонарь под потолком сарая
-    const lampX = sx + 142;
-    const lampY = wallTopY + 16;
+    // Банки и ящик на полке
+    ctx.fillStyle = '#334842';
+    ctx.fillRect(sx + 16, eaveY + 7, 13, 11);
+    ctx.fillStyle = '#7d8a86';
+    ctx.fillRect(sx + 15, eaveY + 5, 15, 3);
+
+    ctx.fillStyle = '#5e422c';
+    ctx.fillRect(sx + 36, eaveY + 8, 18, 10);
+    ctx.fillStyle = '#755338';
+    ctx.fillRect(sx + 58, eaveY + 10, 12, 8);
+
+    // Ящики и канистра на полу слева
+    ctx.fillStyle = '#523825';
+    ctx.fillRect(sx + 12, GROUND_Y - 26, 36, 26);
+    ctx.strokeStyle = '#291a10';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 12, GROUND_Y - 26, 36, 26);
+    ctx.beginPath();
+    ctx.moveTo(sx + 12, GROUND_Y - 26);
+    ctx.lineTo(sx + 48, GROUND_Y);
+    ctx.stroke();
+
+    // Красная старая канистра рядом с ящиком
+    ctx.fillStyle = '#5e221e';
+    ctx.beginPath();
+    ctx.roundRect(sx + 54, GROUND_Y - 22, 16, 22, 3);
+    ctx.fill();
+    ctx.fillStyle = '#3b1512';
+    ctx.fillRect(sx + 62, GROUND_Y - 26, 5, 4);
+
+    // Подвесной фонарь под стропилами
+    const lampX = sx + 148;
+    const lampY = eaveY + 22;
     const flicker = 0.95 + Math.sin(worldTime * 0.12) * 0.05;
 
-    const shedLampGlow = ctx.createRadialGradient(lampX, lampY + 8, 4, lampX, lampY + 12, 135 * flicker);
-    shedLampGlow.addColorStop(0, 'rgba(255, 200, 110, 0.24)');
-    shedLampGlow.addColorStop(1, 'rgba(255, 200, 110, 0)');
+    const shedLampGlow = ctx.createRadialGradient(lampX, lampY + 8, 4, lampX, lampY + 12, 145 * flicker);
+    shedLampGlow.addColorStop(0, 'rgba(255, 202, 112, 0.25)');
+    shedLampGlow.addColorStop(1, 'rgba(255, 202, 112, 0)');
     ctx.fillStyle = shedLampGlow;
     ctx.beginPath();
-    ctx.arc(lampX, lampY + 12, 135 * flicker, 0, Math.PI * 2);
+    ctx.arc(lampX, lampY + 12, 145 * flicker, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#262b29';
+    ctx.strokeStyle = '#2a2f2d';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(lampX, wallTopY);
+    ctx.moveTo(lampX, eaveY);
     ctx.lineTo(lampX, lampY);
     ctx.stroke();
 
-    ctx.fillStyle = '#ffe299';
+    ctx.fillStyle = '#ffe59e';
     ctx.fillRect(lampX - 4, lampY, 8, 10);
-    ctx.fillStyle = '#262b29';
+    ctx.strokeStyle = '#383d3b';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(lampX - 4, lampY, 8, 10);
+    ctx.fillStyle = '#2a2f2d';
     ctx.fillRect(lampX - 6, lampY - 2, 12, 3);
 
-    // Деревянный настил пола внутри сарая
-    ctx.fillStyle = '#3d2a1c';
-    ctx.fillRect(sx - 4, GROUND_Y - 4, shed.width + 8, 6);
-    ctx.fillStyle = '#543b28';
-    ctx.fillRect(sx - 4, GROUND_Y - 4, shed.width + 8, 2);
+    // Деревянный пол сарая с досками и порогом у выхода
+    ctx.fillStyle = '#362417';
+    ctx.fillRect(sx - 6, GROUND_Y - 5, shed.width + 12, 7);
+    ctx.fillStyle = '#5c402b';
+    ctx.fillRect(sx - 6, GROUND_Y - 5, shed.width + 12, 2.5);
+    for (let fx = sx + 10; fx < sx + shed.width - 10; fx += 24) {
+        ctx.fillStyle = '#21150d';
+        ctx.fillRect(fx, GROUND_Y - 5, 1.5, 6);
+    }
 
-    // Опорные балки и крыша сарая (с открытым проёмом справа в лес)
-    ctx.fillStyle = '#382619';
-    ctx.fillRect(sx - 6, wallTopY - 4, 10, wallH + 4);
-    ctx.fillRect(sx + shed.doorStartX - cameraX - 6, wallTopY - 4, 8, wallH + 4);
+    // Дверной проём с коробкой, порогом и открытой дверью справа
+    const doorLeftX = sx + (shed.doorStartX - shed.x);
+    const doorRightX = sx + (shed.doorEndX - shed.x);
+    const doorTopY = eaveY + 18;
 
-    // Распахнутая дверь у правого края проёма
-    const doorPivotX = sx + shed.doorEndX - cameraX;
-    ctx.fillStyle = '#4a3322';
-    ctx.fillRect(doorPivotX, wallTopY + 16, 12, wallH - 16);
+    // Дверная коробка и порог
+    ctx.fillStyle = '#4a3221';
+    ctx.fillRect(doorLeftX - 5, doorTopY - 4, 6, GROUND_Y - doorTopY + 4);
+    ctx.fillRect(doorRightX - 1, doorTopY - 4, 6, GROUND_Y - doorTopY + 4);
+    ctx.fillRect(doorLeftX - 5, doorTopY - 4, doorRightX - doorLeftX + 10, 5);
+    ctx.fillStyle = '#63442e';
+    ctx.fillRect(doorLeftX - 6, GROUND_Y - 6, doorRightX - doorLeftX + 12, 4);
+
+    // Распахнутое полотно двери с диагональной распоркой
+    ctx.fillStyle = '#4f3624';
+    ctx.fillRect(doorRightX + 4, doorTopY + 4, 15, GROUND_Y - doorTopY - 4);
     ctx.strokeStyle = '#24170e';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(doorPivotX, wallTopY + 16, 12, wallH - 16);
-
-    // Двускатная крыша сарая
-    ctx.fillStyle = '#2b1d13';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(doorRightX + 4, doorTopY + 4, 15, GROUND_Y - doorTopY - 4);
     ctx.beginPath();
-    ctx.moveTo(sx - 18, wallTopY + 2);
-    ctx.lineTo(sx + shed.width * 0.5, shed.topY);
-    ctx.lineTo(sx + shed.width + 18, wallTopY + 2);
-    ctx.lineTo(sx + shed.width + 12, wallTopY + 12);
-    ctx.lineTo(sx + shed.width * 0.5, shed.topY + 11);
-    ctx.lineTo(sx - 12, wallTopY + 12);
+    ctx.moveTo(doorRightX + 5, doorTopY + 6);
+    ctx.lineTo(doorRightX + 18, GROUND_Y - 4);
+    ctx.stroke();
+
+    // Петли двери
+    ctx.fillStyle = '#2c302e';
+    ctx.fillRect(doorRightX + 2, doorTopY + 16, 4, 5);
+    ctx.fillRect(doorRightX + 2, GROUND_Y - 26, 4, 5);
+
+    // Угловые опорные столбы сарая
+    ctx.fillStyle = '#3b281a';
+    ctx.fillRect(sx - 6, eaveY - 2, 11, wallH + 2);
+    ctx.fillRect(sx + shed.width - 5, eaveY - 2, 11, wallH + 2);
+
+    // Объёмная двускатная крыша с нависающими свесами и стропилами
+    const overhang = 22;
+    const roofLeftX = sx - overhang;
+    const roofRightX = sx + shed.width + overhang;
+
+    // Тень под свесом крыши на стене
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(sx, eaveY);
+    ctx.lineTo(midX, ridgeY + 12);
+    ctx.lineTo(sx + shed.width, eaveY);
+    ctx.lineTo(sx + shed.width, eaveY + 14);
+    ctx.lineTo(midX, ridgeY + 20);
+    ctx.lineTo(sx, eaveY + 14);
     ctx.closePath();
     ctx.fill();
+
+    // Нижняя деревянная подшивка крыши (софит)
+    ctx.fillStyle = '#362417';
+    ctx.beginPath();
+    ctx.moveTo(roofLeftX, eaveY + 3);
+    ctx.lineTo(midX, ridgeY + 2);
+    ctx.lineTo(roofRightX, eaveY + 3);
+    ctx.lineTo(roofRightX - 4, eaveY + 10);
+    ctx.lineTo(midX, ridgeY + 10);
+    ctx.lineTo(roofLeftX + 4, eaveY + 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Верхнее кровельное покрытие с фактурой рядов
+    ctx.fillStyle = '#252928';
+    ctx.beginPath();
+    ctx.moveTo(roofLeftX - 3, eaveY + 2);
+    ctx.lineTo(midX, ridgeY - 4);
+    ctx.lineTo(roofRightX + 3, eaveY + 2);
+    ctx.lineTo(roofRightX, eaveY + 7);
+    ctx.lineTo(midX, ridgeY + 3);
+    ctx.lineTo(roofLeftX, eaveY + 7);
+    ctx.closePath();
+    ctx.fill();
+
+    // Конёк крыши
+    ctx.fillStyle = '#3c4240';
+    ctx.fillRect(midX - 18, ridgeY - 7, 36, 5);
 }
 
 function drawFireflies() {
@@ -1668,7 +1801,7 @@ function drawFireflies() {
 
 function drawFallingLeaves() {
     fallingLeaves.forEach(lf => {
-        if (lf.x >= shed.x - 10 && lf.x <= shed.x + shed.width + 10) return;
+        if (lf.x >= shed.x - 16 && lf.x <= shed.x + shed.width + 16) return;
         const sx = lf.x - cameraX;
         if (sx < -20 || sx > canvas.width + 20) return;
         ctx.save();
@@ -2199,7 +2332,7 @@ function drawGround() {
     const startBlade = Math.floor(cameraX / 25) * 25;
     for (let gx = startBlade; gx < cameraX + canvas.width + 25; gx += 25) {
         if (gx > river.startX - 8 && gx < river.endX + 8) continue;
-        if (gx > shed.x && gx < shed.x + shed.width) continue;
+        if (gx > shed.x - 10 && gx < shed.x + shed.width + 10) continue;
         const sx = gx - cameraX;
         ctx.fillRect(sx, GROUND_Y - 4, 2, 5);
         ctx.fillRect(sx + 7, GROUND_Y - 6, 2, 7);
@@ -2861,7 +2994,6 @@ function update() {
         player.onGround = false;
     }
 
-    // Левая стена сарая ограничивает движение Итана слева
     const leftBound = shed.x + 8;
     if (player.x < leftBound) player.x = leftBound;
     if (player.x > WORLD_WIDTH - player.width - 30) player.x = WORLD_WIDTH - player.width - 30;
