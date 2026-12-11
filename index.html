@@ -62,9 +62,21 @@
             align-items: center;
             gap: 10px;
         }
+        #ammo-text {
+            background: rgba(11, 18, 28, 0.72);
+            border: 1px solid #475569;
+            padding: 3px 8px;
+            border-radius: 3px;
+            color: #e2e8f0;
+        }
         #ammo-text.low-ammo {
+            border-color: #ef4444;
             color: #f87171;
             font-weight: bold;
+        }
+        #ammo-text.chambered {
+            border-color: #38bdf8;
+            color: #bae6fd;
         }
         #bag-btn {
             background: linear-gradient(180deg, #4b5563, #272d36);
@@ -211,7 +223,7 @@
             flex-direction: column;
             background: #161e31;
             border: 2px solid #8b9bb4;
-            min-width: 132px;
+            min-width: 138px;
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.85);
         }
         .re-command-menu.open {
@@ -245,7 +257,7 @@
             border: 3px solid #8b9bb4;
             padding: 8px;
             display: grid;
-            grid-template-columns: repeat(2, 86px);
+            grid-template-columns: repeat(2, 88px);
             grid-template-rows: repeat(3, 76px);
             gap: 6px;
             box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.8);
@@ -264,6 +276,10 @@
             border: 2px solid #ef4444;
             box-shadow: inset 0 0 10px rgba(239, 68, 68, 0.45);
         }
+        .re-slot.combine-source {
+            border: 2px solid #38bdf8;
+            box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.55);
+        }
         .re-slot-equipped {
             position: absolute;
             top: 3px;
@@ -275,10 +291,22 @@
             padding: 1px 4px;
             border-radius: 2px;
         }
+        .re-slot-count {
+            position: absolute;
+            bottom: 3px;
+            right: 5px;
+            color: #4ade80;
+            font-size: 11px;
+            font-weight: bold;
+            text-shadow: 1px 1px 1px #000;
+        }
+        .re-slot-count.empty {
+            color: #f87171;
+        }
         .re-slot-name {
             font-size: 10px;
             color: #93c5fd;
-            margin-top: 2px;
+            margin-top: 1px;
         }
 
         .re-notes-panel {
@@ -364,7 +392,7 @@
         <span>EVIL: ZERO // DARK FOREST</span>
         <div class="hud-right">
             <span id="equipped-text">РУКА: ПИСТОЛЕТ</span>
-            <span id="ammo-text">ПАТРОНЫ: 12 / 36</span>
+            <span id="ammo-text">9MM: 12 / 36</span>
             <span id="coords">POS: 0m</span>
             <button id="bag-btn" type="button">СУМКА</button>
         </div>
@@ -394,12 +422,13 @@
         <div class="re-middle-area">
             <div class="re-notes-panel" id="re-notes-panel">
                 <div style="color:#93c5fd; font-weight:bold; margin-bottom:8px;">ЗАПИСКА ИЗ ЛЕСА</div>
-                <p>Тропа уходит вглубь тёмного леса, пересекает лесную реку по старому мосту и тянется дальше. В сундуке у начала пути можно найти кружку, а пистолет всегда под рукой.</p>
+                <p>Тропа уходит вглубь тёмного леса, пересекает лесную реку по старому мосту и тянется дальше. В сундуке у начала пути лежит кружка, а в сумке — пистолет (12+1 в патроннике) и коробка патронов 9мм.</p>
             </div>
 
             <div class="re-command-menu" id="re-command-menu">
                 <div class="re-cmd-title">COMMAND</div>
                 <button class="re-cmd-btn" id="cmd-equip" type="button">EQUIP</button>
+                <button class="re-cmd-btn" id="cmd-combine" type="button">COMBINE</button>
                 <button class="re-cmd-btn" id="cmd-unequip" type="button">UNEQUIP</button>
                 <button class="re-cmd-btn" id="cmd-check" type="button">CHECK</button>
             </div>
@@ -408,7 +437,7 @@
         </div>
 
         <div class="re-desc-box" id="re-desc-box">
-            Выберите предмет в слоте сумки, чтобы открыть команды EQUIP или CHECK.
+            Выберите предмет в слоте сумки, чтобы открыть команды EQUIP, COMBINE или CHECK.
         </div>
     </div>
 
@@ -443,20 +472,111 @@ const tabItem = document.getElementById('tab-item');
 const tabFile = document.getElementById('tab-file');
 const tabClose = document.getElementById('tab-close');
 
+// --- ПРОСТОЙ МЕХАНИЧЕСКИЙ ЗВУК (WEB AUDIO API) ---
+let audioCtx = null;
+function ensureAudio() {
+    if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+}
+
+function playGunSound(type) {
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+
+    if (type === 'shoot') {
+        // Короткий ударный выстрел
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.14);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+    } else if (type === 'dry') {
+        // Сухой щелчок бойка на пустом магазине
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(980, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.035);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+    } else if (type === 'magOut') {
+        // Отщёлкивание магазина
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.06);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.065);
+    } else if (type === 'magIn') {
+        // Вставка нового магазина с щелчком фиксатора
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.exponentialRampToValueAtTime(640, now + 0.055);
+        gain.gain.setValueAtTime(0.13, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.065);
+    } else if (type === 'slideRelease') {
+        // Снятие с затворной задержки / досыл патрона
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(760, now);
+        osc.frequency.exponentialRampToValueAtTime(310, now + 0.07);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.075);
+    }
+}
+
 // Настройки мира и физики
 const WORLD_WIDTH = 3400;
 const GROUND_Y = 455;
 const WATER_SURFACE_Y = 478;
 const GRAVITY = 0.65;
 
-// Параметры пистолета и реалистичной перезарядки
+// Параметры пистолета в стиле Resident Evil 2 (12 в магазине + 1 в патроннике)
 const MAGAZINE_SIZE = 12;
-const RELOAD_DURATION = 66; // ~1.1 сек при 60 fps
-let ammoInMag = MAGAZINE_SIZE;
-let reserveAmmo = 36;
+const TACTICAL_RELOAD_DURATION = 54; // ~0.9 сек (если патрон в патроннике)
+const EMPTY_RELOAD_DURATION = 74;    // ~1.23 сек (полная перезарядка со снятием с задержки)
+
+let ammoInGun = MAGAZINE_SIZE; // 12 (макс. 13 с патроном в стволе)
 let isReloading = false;
+let isTacticalReload = false;
 let reloadTimer = 0;
+let reloadDurationCurrent = EMPTY_RELOAD_DURATION;
+let soundFlags = { magIn: false, slideRelease: false };
+
 let recoilOffset = 0;
+let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
 
@@ -491,19 +611,25 @@ let cameraX = 0;
 let isBagOpen = false;
 let worldTime = 0;
 
-function getPistolDescription() {
-    return `Компактный пистолет (${ammoInMag}/${reserveAmmo} патр.). Выстрел: F, перезарядка: R (сброс магазина + досыл).`;
-}
-
-// Сумка на 6 слотов (в 1-м слоте сразу пистолет, экипирован)
+// Сумка на 6 слотов в стиле RE2
 const inventory = [
     {
         id: 'pistol',
         name: 'Пистолет',
-        get desc() { return getPistolDescription(); }
+        get desc() {
+            const capLabel = ammoInGun > MAGAZINE_SIZE ? '12+1' : `${ammoInGun}/12`;
+            return `Полуавтоматический пистолет 9мм (${capLabel}). При перезарядке с патроном в стволе вмещает 12+1.`;
+        }
     },
     null,
-    null,
+    {
+        id: 'ammo9mm',
+        name: 'Патроны 9мм',
+        count: 36,
+        get desc() {
+            return `Коробка патронов 9x19мм Parabellum (осталось: ${this.count} шт.). Используйте R или COMBINE.`;
+        }
+    },
     null,
     null,
     null
@@ -511,6 +637,29 @@ const inventory = [
 
 let selectedSlot = 0;
 let equippedSlot = 0;
+let combineSourceSlot = null;
+
+function getReserveAmmo() {
+    return inventory.reduce((sum, item) => (item && item.id === 'ammo9mm' ? sum + item.count : sum), 0);
+}
+
+function consumeReserveAmmo(amount) {
+    let remaining = amount;
+    for (let i = 0; i < inventory.length; i++) {
+        const item = inventory[i];
+        if (item && item.id === 'ammo9mm' && item.count > 0) {
+            const take = Math.min(item.count, remaining);
+            item.count -= take;
+            remaining -= take;
+            if (item.count <= 0) {
+                inventory[i] = null;
+                if (selectedSlot === i) selectedSlot = 0;
+            }
+            if (remaining <= 0) break;
+        }
+    }
+    return amount - remaining;
+}
 
 // Сундук в лесу с кружкой
 const chest = {
@@ -570,60 +719,103 @@ function showFeedback(text, duration = 65) {
     actionFeedbackTimer = duration;
 }
 
+function formatGunAmmoLabel() {
+    if (ammoInGun > MAGAZINE_SIZE) return '12+1';
+    return `${ammoInGun}`;
+}
+
 function updateAmmoHud() {
+    const reserve = getReserveAmmo();
+    ammoDisplay.classList.remove('low-ammo', 'chambered');
+
     if (isReloading) {
-        ammoDisplay.textContent = `ПАТРОНЫ: ПЕРЕЗАРЯДКА (${ammoInMag}/${reserveAmmo})`;
+        const label = isTacticalReload ? 'ТАКТ. ПЕРЕЗАРЯДКА...' : 'ПЕРЕЗАРЯДКА...';
+        ammoDisplay.textContent = `9MM: ${label}`;
         ammoDisplay.classList.add('low-ammo');
     } else {
-        ammoDisplay.textContent = `ПАТРОНЫ: ${ammoInMag} / ${reserveAmmo}`;
-        ammoDisplay.classList.toggle('low-ammo', ammoInMag === 0);
+        ammoDisplay.textContent = `9MM: ${formatGunAmmoLabel()} / ${reserve}`;
+        if (ammoInGun === 0) {
+            ammoDisplay.classList.add('low-ammo');
+        } else if (ammoInGun > MAGAZINE_SIZE) {
+            ammoDisplay.classList.add('chambered');
+        }
     }
 }
 
-function startReload() {
-    if (isBagOpen || isReloading) return;
+function startReload(fromInventory = false) {
+    if (isReloading) return false;
     const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
-    if (!eqItem || eqItem.id !== 'pistol') {
+    const hasPistolInBag = inventory.some(it => it && it.id === 'pistol');
+
+    if (!fromInventory && (!eqItem || eqItem.id !== 'pistol')) {
         showFeedback('Сначала возьмите пистолет в руку');
-        return;
+        return false;
     }
-    if (ammoInMag >= MAGAZINE_SIZE) {
-        showFeedback('Магазин уже полон');
-        return;
+    if (!hasPistolInBag) return false;
+
+    const maxPossible = ammoInGun > 0 ? MAGAZINE_SIZE + 1 : MAGAZINE_SIZE;
+    if (ammoInGun >= maxPossible) {
+        if (!fromInventory) showFeedback('Патронник и магазин полны (12+1)');
+        return false;
     }
-    if (reserveAmmo <= 0) {
-        showFeedback('Нет запасных патронов');
-        return;
+
+    const reserve = getReserveAmmo();
+    if (reserve <= 0) {
+        if (!fromInventory) showFeedback('Нет запасных патронов 9мм');
+        return false;
+    }
+
+    if (fromInventory) {
+        toggleBag(false);
     }
 
     isReloading = true;
-    reloadTimer = RELOAD_DURATION;
+    isTacticalReload = ammoInGun > 0;
+    reloadDurationCurrent = isTacticalReload ? TACTICAL_RELOAD_DURATION : EMPTY_RELOAD_DURATION;
+    reloadTimer = reloadDurationCurrent;
+    soundFlags = { magIn: false, slideRelease: false };
 
-    // Выбрасываем старый магазин вниз и слегка назад/вбок
+    playGunSound('magOut');
+
+    // Сбрасываем магазин вниз
     droppedMag = {
         x: player.x + (player.dir === 1 ? player.width * 0.65 : player.width * 0.35),
         y: player.y + 44,
-        vx: -player.dir * (1.2 + Math.random() * 0.8),
-        vy: -1.8,
+        vx: -player.dir * (1.1 + Math.random() * 0.7),
+        vy: -1.6,
         angle: player.dir * 0.25,
-        vAngle: -player.dir * 0.09,
+        vAngle: -player.dir * 0.08,
         bounced: false,
-        life: 90
+        isEmpty: ammoInGun === 0,
+        life: 95
     };
 
     updateAmmoHud();
+    return true;
 }
 
 function finishReload() {
-    const needed = MAGAZINE_SIZE - ammoInMag;
-    const transferred = Math.min(needed, reserveAmmo);
-    ammoInMag += transferred;
-    reserveAmmo -= transferred;
+    const targetCapacity = isTacticalReload ? MAGAZINE_SIZE + 1 : MAGAZINE_SIZE;
+    const needed = targetCapacity - ammoInGun;
+    const loaded = consumeReserveAmmo(needed);
+
+    ammoInGun += loaded;
     isReloading = false;
     reloadTimer = 0;
-    recoilOffset = 2.5; // лёгкий щелчок досыла затвора
+    slideLockedBack = false;
+
+    if (!isTacticalReload) {
+        recoilOffset = 3.2; // визуальный откат снятия с затворной задержки
+    }
+
     updateAmmoHud();
-    showFeedback(`Магазин сменён (${ammoInMag}/${reserveAmmo})`, 50);
+    if (isBagOpen) renderBagGrid();
+
+    if (ammoInGun === MAGAZINE_SIZE + 1) {
+        showFeedback('Тактическая перезарядка: 12+1 в стволе', 60);
+    } else {
+        showFeedback(`Заряжено: ${ammoInGun} патр.`, 50);
+    }
 }
 
 // --- ОТРИСОВКА ИКОНОК В СЛОТАХ СУМКИ ---
@@ -667,6 +859,27 @@ function drawItemIcon(canvasEl, itemId) {
         cctx.fillStyle = '#232826';
         cctx.fillRect(41, 11.5, 2.5, 2.5);
         cctx.fillRect(15, 11.5, 2, 2);
+    } else if (itemId === 'ammo9mm') {
+        // Коробка патронов 9mm в стиле RE2
+        cctx.fillStyle = '#1e3a5f';
+        cctx.beginPath();
+        cctx.roundRect(12, 13, 30, 22, 2);
+        cctx.fill();
+
+        cctx.fillStyle = '#dc2626';
+        cctx.fillRect(12, 18, 30, 6);
+
+        cctx.fillStyle = '#f8fafc';
+        cctx.fillRect(15, 15, 14, 2);
+        cctx.fillRect(15, 26, 20, 2);
+
+        // Два латунных патрона рядом
+        cctx.fillStyle = '#d4af37';
+        cctx.fillRect(36, 24, 3, 9);
+        cctx.fillRect(40, 24, 3, 9);
+        cctx.fillStyle = '#b45309';
+        cctx.fillRect(36, 21, 3, 3);
+        cctx.fillRect(40, 21, 3, 3);
     } else if (itemId === 'mug') {
         cctx.strokeStyle = '#e2e8f0';
         cctx.lineWidth = 3.2;
@@ -690,22 +903,51 @@ function updateHudEquipped() {
     updateAmmoHud();
 }
 
+function handleSlotClick(idx) {
+    const clickedItem = inventory[idx];
+
+    // Режим COMBINE (соединение предметов в духе RE2)
+    if (combineSourceSlot !== null) {
+        const sourceItem = inventory[combineSourceSlot];
+        if (combineSourceSlot !== idx && sourceItem && clickedItem) {
+            const pair = [sourceItem.id, clickedItem.id];
+            if (pair.includes('pistol') && pair.includes('ammo9mm')) {
+                combineSourceSlot = null;
+                cmdMenu.classList.remove('open');
+                const started = startReload(true);
+                if (!started) {
+                    renderBagGrid();
+                    descBox.textContent = 'Пистолет уже полностью заряжен.';
+                }
+                return;
+            }
+        }
+        combineSourceSlot = null;
+        selectedSlot = idx;
+        renderBagGrid();
+        descBox.textContent = 'Эти предметы нельзя объединить.';
+        return;
+    }
+
+    selectedSlot = idx;
+    renderBagGrid();
+    if (clickedItem) {
+        cmdMenu.classList.add('open');
+        descBox.textContent = `Выбрано: ${clickedItem.name}. Выберите команду в меню COMMAND.`;
+    } else {
+        cmdMenu.classList.remove('open');
+        descBox.textContent = 'Пустой слот сумки.';
+    }
+}
+
 function renderBagGrid() {
     gridFrame.innerHTML = '';
     inventory.forEach((item, idx) => {
         const slotEl = document.createElement('div');
-        slotEl.className = 're-slot' + (idx === selectedSlot ? ' selected' : '');
-        slotEl.addEventListener('click', () => {
-            selectedSlot = idx;
-            renderBagGrid();
-            if (item) {
-                cmdMenu.classList.add('open');
-                descBox.textContent = `Выбрано: ${item.name}. Выберите команду в меню COMMAND.`;
-            } else {
-                cmdMenu.classList.remove('open');
-                descBox.textContent = 'Пустой слот сумки.';
-            }
-        });
+        slotEl.className = 're-slot'
+            + (idx === selectedSlot ? ' selected' : '')
+            + (idx === combineSourceSlot ? ' combine-source' : '');
+        slotEl.addEventListener('click', () => handleSlotClick(idx));
 
         if (idx === equippedSlot && item) {
             const badge = document.createElement('span');
@@ -723,8 +965,20 @@ function renderBagGrid() {
         if (item) {
             const nameEl = document.createElement('span');
             nameEl.className = 're-slot-name';
-            nameEl.textContent = item.id === 'pistol' ? `${item.name} (${ammoInMag})` : item.name;
+            nameEl.textContent = item.name;
             slotEl.appendChild(nameEl);
+
+            if (item.id === 'pistol') {
+                const countEl = document.createElement('span');
+                countEl.className = 're-slot-count' + (ammoInGun === 0 ? ' empty' : '');
+                countEl.textContent = formatGunAmmoLabel();
+                slotEl.appendChild(countEl);
+            } else if (item.id === 'ammo9mm') {
+                const countEl = document.createElement('span');
+                countEl.className = 're-slot-count';
+                countEl.textContent = item.count;
+                slotEl.appendChild(countEl);
+            }
         }
 
         gridFrame.appendChild(slotEl);
@@ -736,6 +990,7 @@ function toggleBag(forceState) {
     isBagOpen = typeof forceState === 'boolean' ? forceState : !isBagOpen;
     modalEl.classList.toggle('open', isBagOpen);
     bagBtn.classList.toggle('active', isBagOpen);
+    combineSourceSlot = null;
     if (isBagOpen) {
         keys.left = false;
         keys.right = false;
@@ -757,6 +1012,7 @@ function switchToFileTab() {
     tabFile.classList.add('active');
     tabItem.classList.remove('active');
     cmdMenu.classList.remove('open');
+    combineSourceSlot = null;
     gridFrame.style.display = 'none';
     notesPanel.classList.add('open');
     descBox.textContent = 'Заметка из лесной экспедиции.';
@@ -770,9 +1026,23 @@ tabClose.addEventListener('click', () => toggleBag(false));
 document.getElementById('cmd-equip').addEventListener('click', () => {
     const item = inventory[selectedSlot];
     if (!item) return;
+    if (item.id === 'ammo9mm') {
+        descBox.textContent = 'Коробку патронов нельзя взять в руку — используйте COMBINE с пистолетом или клавишу R.';
+        return;
+    }
     equippedSlot = selectedSlot;
+    combineSourceSlot = null;
     renderBagGrid();
     descBox.textContent = `Экипировано: ${item.name}.`;
+});
+
+document.getElementById('cmd-combine').addEventListener('click', () => {
+    const item = inventory[selectedSlot];
+    if (!item) return;
+    combineSourceSlot = selectedSlot;
+    cmdMenu.classList.remove('open');
+    renderBagGrid();
+    descBox.textContent = `Выберите второй предмет для объединения с «${item.name}».`;
 });
 
 document.getElementById('cmd-unequip').addEventListener('click', () => {
@@ -826,14 +1096,21 @@ function shootPistol() {
     const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
     if (!eqItem || eqItem.id !== 'pistol') return;
 
-    if (ammoInMag <= 0) {
-        showFeedback(reserveAmmo > 0 ? 'Магазин пуст — нажмите R для перезарядки' : 'Нет патронов!', 55);
+    if (ammoInGun <= 0) {
+        playGunSound('dry');
+        slideLockedBack = true;
+        showFeedback(getReserveAmmo() > 0 ? 'Затвор на задержке — нажмите R' : 'Нет патронов 9мм!', 55);
         return;
     }
 
-    ammoInMag--;
+    ammoInGun--;
+    if (ammoInGun === 0) {
+        slideLockedBack = true;
+    }
+
     updateAmmoHud();
-    recoilOffset = 7.5;
+    recoilOffset = 8.2;
+    playGunSound('shoot');
 
     const muzzleX = player.x + (player.dir === 1 ? player.width + 18 : -18);
     const muzzleY = player.y + 39;
@@ -841,16 +1118,16 @@ function shootPistol() {
     bullets.push({
         x: muzzleX,
         y: muzzleY,
-        vx: player.dir * 16,
+        vx: player.dir * 16.5,
         life: 60
     });
 
-    // Выброс гильзы вверх и назад относительно направления взгляда
+    // Выброс латунной гильзы
     casings.push({
         x: player.x + player.width / 2 + player.dir * 6,
         y: player.y + 37,
         vx: -player.dir * (1.8 + Math.random() * 1.4),
-        vy: -3.2 - Math.random() * 1.4,
+        vy: -3.3 - Math.random() * 1.4,
         angle: Math.random() * Math.PI,
         vAngle: player.dir * (0.28 + Math.random() * 0.16),
         bounced: false,
@@ -859,8 +1136,8 @@ function shootPistol() {
 
     muzzleFlash = 4;
 
-    if (ammoInMag === 0 && reserveAmmo > 0) {
-        showFeedback('Обойма пуста! Нажмите R для перезарядки', 75);
+    if (ammoInGun === 0 && getReserveAmmo() > 0) {
+        showFeedback('Затвор на задержке! Нажмите R для перезарядки', 75);
     }
 }
 
@@ -898,7 +1175,7 @@ window.addEventListener('keydown', (e) => {
         shootPistol();
     }
     if (e.code === 'KeyR') {
-        startReload();
+        startReload(false);
     }
 });
 
@@ -921,7 +1198,7 @@ btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagO
 btnRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
 btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
 btnChest.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) interactWithChest(); });
-btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(); });
+btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(false); });
 btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) shootPistol(); });
 
 // Генерация объектов леса
@@ -1794,42 +2071,70 @@ function drawEthanHD() {
     const shoulderX = 1;
     const shoulderY = -63;
 
-    // Фазы перезарядки: 0..0.45 опускает и вынимает магазин, 0.45..0.85 вставляет новый, 0.85..1 досылает
+    // Фазы перезарядки RE2
+    const reloadProgress = isReloading ? (1 - reloadTimer / reloadDurationCurrent) : 0;
     let reloadArmAngle = 0;
     let magInserted = true;
+    let freshMagOffsetY = 0;
+    let showFreshMagInLeftHand = false;
+    let leftArmAngle = -armSwing * 0.85 + 0.12;
+    let slideRackPull = 0;
+
     if (isReloading) {
-        const p = 1 - (reloadTimer / RELOAD_DURATION);
-        if (p < 0.45) {
-            reloadArmAngle = (p / 0.45) * 0.48;
-            magInserted = p < 0.15;
-        } else if (p < 0.85) {
-            reloadArmAngle = 0.48 - ((p - 0.45) / 0.4) * 0.34;
-            magInserted = p >= 0.58;
+        if (reloadProgress < 0.34) {
+            // 1. Отвод пистолета на себя + сброс старого магазина
+            reloadArmAngle = (reloadProgress / 0.34) * 0.44;
+            magInserted = reloadProgress < 0.12;
+            leftArmAngle = 0.25; // левая рука тянется к подсумку на поясе
+        } else if (reloadProgress < 0.72) {
+            // 2. Левая рука подносит новый магазин к рукоятке
+            const insertP = (reloadProgress - 0.34) / 0.38;
+            reloadArmAngle = 0.44 - insertP * 0.24;
+            magInserted = insertP >= 0.72;
+            showFreshMagInLeftHand = !magInserted;
+            freshMagOffsetY = (1 - insertP) * 14;
+            leftArmAngle = -0.82 - insertP * 0.22;
         } else {
-            reloadArmAngle = 0.14 - ((p - 0.85) / 0.15) * 0.14;
+            // 3. Возврат на линию прицеливания (и снятие с затворной задержки при пустом магазине)
+            const finishP = (reloadProgress - 0.72) / 0.28;
+            reloadArmAngle = 0.20 * (1 - finishP);
             magInserted = true;
+            leftArmAngle = -1.04;
+            if (!isTacticalReload && finishP < 0.65) {
+                slideRackPull = Math.sin((finishP / 0.65) * Math.PI) * 3.8;
+            }
         }
+    } else if (hasPistol) {
+        // Двухручный хват RE2 при стрельбе и прицеливании
+        leftArmAngle = -1.08;
     }
 
-    const recoilAngle = hasPistol ? -(recoilOffset * 0.025) : 0;
+    const recoilAngle = hasPistol ? -(recoilOffset * 0.024) : 0;
     const frontArmAngle = hasPistol
         ? -1.25 + reloadArmAngle + recoilAngle
         : (player.isMoving ? armSwing * 0.35 + 0.32 : 0.32);
 
     const hipY = -36;
 
-    // 1. Дальняя рука
+    // 1. Дальняя рука (в RE2 поддерживает пистолет или вставляет магазин)
     ctx.save();
-    ctx.translate(-1, shoulderY);
-    ctx.rotate(-armSwing * 0.85 + 0.12);
+    ctx.translate(hasPistol ? 2 : -1, shoulderY);
+    ctx.rotate(leftArmAngle);
     ctx.fillStyle = '#252a28';
     ctx.beginPath();
-    ctx.roundRect(-4.5, 0, 9, 24, 4);
+    ctx.roundRect(-4.5, 0, 9, 23, 4);
     ctx.fill();
     ctx.fillStyle = '#c49a7a';
     ctx.beginPath();
-    ctx.arc(0, 25, 4.2, 0, Math.PI * 2);
+    ctx.arc(0, 24, 4.1, 0, Math.PI * 2);
     ctx.fill();
+
+    if (showFreshMagInLeftHand) {
+        ctx.fillStyle = '#2d3432';
+        ctx.fillRect(-2, 22 + freshMagOffsetY * 0.3, 4.5, 9);
+        ctx.fillStyle = '#d4af37';
+        ctx.fillRect(-1.5, 21 + freshMagOffsetY * 0.3, 3.5, 2);
+    }
     ctx.restore();
 
     // 2. Дальняя нога
@@ -1975,7 +2280,11 @@ function drawEthanHD() {
     ctx.rotate(-frontArmAngle);
 
     if (hasPistol) {
-        const slideKick = hasPistol ? -recoilOffset * 0.45 : 0;
+        // Положение затвора: откат при выстреле, фиксация при пустом магазине или досыл при перезарядке
+        let slideKick = -recoilOffset * 0.45 - slideRackPull;
+        if (slideLockedBack && !isReloading) {
+            slideKick = -3.6;
+        }
 
         // Рукоятка
         ctx.fillStyle = '#1b1f1e';
@@ -1987,10 +2296,10 @@ function drawEthanHD() {
         ctx.closePath();
         ctx.fill();
 
-        // Нижняя пятка магазина (если магазин вставлен)
+        // Пятка магазина в нижней части рукоятки
         if (magInserted) {
             ctx.fillStyle = '#3e4643';
-            ctx.fillRect(0.2, 8.8, 5, 1.6);
+            ctx.fillRect(0.2, 8.8, 5, 1.7);
         }
 
         // Спусковая скоба и курок
@@ -2006,7 +2315,11 @@ function drawEthanHD() {
         ctx.fillStyle = '#9aa39e';
         ctx.fillRect(7.2, 2.2, 1.2, 3.2);
 
-        // Затвор и ствол с отдачей
+        // Открытый ствол под затвором (виден, когда затвор отведён назад)
+        ctx.fillStyle = '#8b9490';
+        ctx.fillRect(6, -3.2, 11.5, 2.4);
+
+        // Подвижный кожух-затвор
         ctx.fillStyle = '#262c2a';
         ctx.beginPath();
         ctx.roundRect(0.5 + slideKick, -3.8, 17, 5.8, 1.4);
@@ -2021,7 +2334,7 @@ function drawEthanHD() {
         if (muzzleFlash > 0) {
             ctx.fillStyle = '#fff3a1';
             ctx.beginPath();
-            ctx.arc(20.5 + slideKick, -1, 7.5, 0, Math.PI * 2);
+            ctx.arc(20.5, -1, 7.5, 0, Math.PI * 2);
             ctx.fill();
         }
     } else if (hasMug) {
@@ -2040,17 +2353,17 @@ function drawEthanHD() {
     ctx.restore();
     ctx.restore();
 
-    // Полоска перезарядки над персонажем
+    // Индикатор перезарядки над персонажем
     if (isReloading) {
-        const progress = 1 - (reloadTimer / RELOAD_DURATION);
-        const barW = 48;
+        const progress = 1 - (reloadTimer / reloadDurationCurrent);
+        const barW = 52;
         const barH = 5;
         const barX = centerX - barW / 2;
         const barY = player.y - 14 + bodyBob;
 
         ctx.fillStyle = 'rgba(10, 15, 18, 0.85)';
         ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-        ctx.fillStyle = '#93c5fd';
+        ctx.fillStyle = isTacticalReload ? '#38bdf8' : '#f87171';
         ctx.fillRect(barX, barY, barW * progress, barH);
     }
 }
@@ -2079,6 +2392,10 @@ function drawCasingsAndDroppedMag() {
             ctx.strokeStyle = '#5c6662';
             ctx.lineWidth = 1;
             ctx.strokeRect(-2.5, -5, 5, 10);
+            if (!droppedMag.isEmpty) {
+                ctx.fillStyle = '#d4af37';
+                ctx.fillRect(-1.8, -5.5, 3.6, 1.5);
+            }
             ctx.restore();
         }
     }
@@ -2101,11 +2418,20 @@ function update() {
     worldTime++;
 
     if (recoilOffset > 0) {
-        recoilOffset = Math.max(0, recoilOffset - 1.4);
+        recoilOffset = Math.max(0, recoilOffset - 1.45);
     }
 
     if (isReloading) {
         reloadTimer--;
+        const p = 1 - (reloadTimer / reloadDurationCurrent);
+        if (p >= 0.60 && !soundFlags.magIn) {
+            soundFlags.magIn = true;
+            playGunSound('magIn');
+        }
+        if (!isTacticalReload && p >= 0.82 && !soundFlags.slideRelease) {
+            soundFlags.slideRelease = true;
+            playGunSound('slideRelease');
+        }
         if (reloadTimer <= 0) {
             finishReload();
         }
