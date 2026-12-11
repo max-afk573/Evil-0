@@ -475,13 +475,11 @@ function drawDetailedLeg(hipX, hipY, angle, isFront) {
         ? Math.max(0.08, Math.sin(player.walkCycle - 0.5) * 0.45)
         : Math.max(0.05, Math.sin(player.walkCycle + Math.PI - 0.5) * 0.4);
 
-    // Бедро (джинсы)
     ctx.fillStyle = isFront ? '#283d52' : '#1b2938';
     ctx.beginPath();
     ctx.roundRect(-5.5, 0, 11, thighLen, 4);
     ctx.fill();
 
-    // Складка на бедре
     ctx.strokeStyle = isFront ? '#1a2836' : '#111a24';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
@@ -489,7 +487,6 @@ function drawDetailedLeg(hipX, hipY, angle, isFront) {
     ctx.lineTo(1, thighLen - 3);
     ctx.stroke();
 
-    // Колено и голень
     ctx.save();
     ctx.translate(0, thighLen - 1);
     ctx.rotate(kneeBend);
@@ -499,17 +496,14 @@ function drawDetailedLeg(hipX, hipY, angle, isFront) {
     ctx.roundRect(-4.8, 0, 9.6, calfLen, 3.5);
     ctx.fill();
 
-    // Ботинок (кожаный тёмно-коричневый с подошвой и шнуровкой)
     ctx.fillStyle = isFront ? '#3d291d' : '#291b13';
     ctx.beginPath();
     ctx.roundRect(-5, calfLen - 2, 13.5, 7.5, 2.5);
     ctx.fill();
 
-    // Подошва
     ctx.fillStyle = '#141210';
     ctx.fillRect(-5.5, calfLen + 4, 14.5, 2.5);
 
-    // Деталь шнуровки
     ctx.fillStyle = '#8f7257';
     ctx.fillRect(1, calfLen - 1, 3, 1.5);
     ctx.fillRect(3, calfLen + 1.5, 3, 1.5);
@@ -529,11 +523,11 @@ function drawEthanHD() {
 
     if (!player.onGround) {
         legSwing = 0.45;
-        armSwing = -0.35;
+        armSwing = 0.25;
         torsoTilt = player.vy < 0 ? -0.06 : 0.05;
     } else if (player.isMoving) {
         legSwing = Math.sin(player.walkCycle) * 0.56;
-        armSwing = -Math.sin(player.walkCycle) * 0.42;
+        armSwing = -Math.sin(player.walkCycle) * 0.35;
         bodyBob = Math.abs(Math.cos(player.walkCycle)) * 3.2;
         torsoTilt = 0.05;
     } else {
@@ -549,44 +543,47 @@ function drawEthanHD() {
     ctx.ellipse(centerX, GROUND_Y + 2, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Свет от фонарика с мягким градиентом
-    ctx.save();
-    ctx.translate(centerX, baseY - 49 + bodyBob);
-    ctx.scale(player.dir, 1);
-
-    const beam = ctx.createRadialGradient(22, 2, 6, 180, 14, 185);
-    beam.addColorStop(0, 'rgba(242, 252, 232, 0.36)');
-    beam.addColorStop(0.45, 'rgba(195, 226, 202, 0.14)');
-    beam.addColorStop(1, 'rgba(195, 226, 202, 0)');
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(18, -1);
-    ctx.lineTo(245, -72);
-    ctx.lineTo(245, 92);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Основной контейнер персонажа
+    // Свет от фонарика с мягким градиентом (выходит ровно из головки фонарика в руке)
     ctx.save();
     ctx.translate(centerX, baseY + bodyBob);
     ctx.scale(player.dir, 1);
 
+    const shoulderX = 1;
+    const shoulderY = -63;
+    const frontArmAngle = player.isMoving ? armSwing * 0.35 + 0.32 : 0.32;
+    const armLen = 22;
+
+    // Координаты конца фонарика в мировых координатах персонажа
+    const handX = shoulderX - Math.sin(frontArmAngle) * armLen;
+    const handY = shoulderY + Math.cos(frontArmAngle) * armLen;
+    const lightOriginX = handX + 14;
+    const lightOriginY = handY + 2;
+
+    const beam = ctx.createRadialGradient(lightOriginX, lightOriginY, 4, lightOriginX + 165, lightOriginY + 12, 185);
+    beam.addColorStop(0, 'rgba(242, 252, 232, 0.34)');
+    beam.addColorStop(0.45, 'rgba(195, 226, 202, 0.13)');
+    beam.addColorStop(1, 'rgba(195, 226, 202, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(lightOriginX, lightOriginY - 2);
+    ctx.lineTo(lightOriginX + 235, lightOriginY - 68);
+    ctx.lineTo(lightOriginX + 235, lightOriginY + 78);
+    ctx.closePath();
+    ctx.fill();
+
     const hipY = -36;
-    const shoulderY = -66;
 
     // 1. Дальняя рука
     ctx.save();
-    ctx.translate(-1, shoulderY + 3);
-    ctx.rotate(-armSwing * 0.85);
+    ctx.translate(-1, shoulderY);
+    ctx.rotate(-armSwing * 0.85 + 0.12);
     ctx.fillStyle = '#252a28';
     ctx.beginPath();
-    ctx.roundRect(-4.5, 0, 9, 25, 4);
+    ctx.roundRect(-4.5, 0, 9, 24, 4);
     ctx.fill();
-    // Кисть
     ctx.fillStyle = '#c49a7a';
     ctx.beginPath();
-    ctx.arc(0, 26, 4.2, 0, Math.PI * 2);
+    ctx.arc(0, 25, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -596,32 +593,28 @@ function drawEthanHD() {
     // 3. Ближняя нога
     drawDetailedLeg(1, hipY, legSwing, true);
 
-    // 4. Торс (с лёгким наклоном при ходьбе)
+    // 4. Торс
     ctx.save();
     ctx.translate(0, hipY);
     ctx.rotate(torsoTilt);
 
-    const torsoH = shoulderY - hipY; // -30
+    const torsoH = shoulderY - hipY;
 
-    // Капюшон куртки за спиной
     ctx.fillStyle = '#222725';
     ctx.beginPath();
     ctx.arc(-8, torsoH + 4, 8.5, Math.PI * 0.4, Math.PI * 1.65);
     ctx.fill();
 
-    // Серая толстовка / лонгслив под курткой
     ctx.fillStyle = '#636a67';
     ctx.beginPath();
     ctx.roundRect(-8.5, torsoH, 18, Math.abs(torsoH) + 2, 4);
     ctx.fill();
 
-    // Тёмно-серая куртка Итана
     ctx.fillStyle = '#343b38';
     ctx.beginPath();
     ctx.roundRect(-10.5, torsoH - 1, 21, Math.abs(torsoH) + 3, 4);
     ctx.fill();
 
-    // Отворот/молния и нагрудный шов куртки
     ctx.strokeStyle = '#1f2422';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -629,38 +622,32 @@ function drawEthanHD() {
     ctx.lineTo(4, 1);
     ctx.stroke();
 
-    // Карман куртки с клапаном
     ctx.fillStyle = '#282e2b';
     ctx.fillRect(1, -13, 8, 7);
     ctx.fillStyle = '#434c48';
     ctx.fillRect(0, -14, 9.5, 2);
 
-    // Ремень с металлической пряжкой
     ctx.fillStyle = '#1c1815';
     ctx.fillRect(-10, -2, 20.5, 4);
     ctx.fillStyle = '#9aa39e';
     ctx.fillRect(5, -2.5, 4, 5);
 
-    // Шея и тень под подбородком
     ctx.fillStyle = '#c49a7a';
     ctx.fillRect(-4, torsoH - 7, 8.5, 8);
     ctx.fillStyle = 'rgba(20, 14, 10, 0.35)';
     ctx.fillRect(-4, torsoH - 7, 8.5, 3.5);
 
-    // Голова (профиль / 3/4)
     const headY = torsoH - 17;
     ctx.fillStyle = '#e0b899';
     ctx.beginPath();
     ctx.arc(1, headY, 10.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Лёгкая тень на затылке и щеке
     ctx.fillStyle = 'rgba(130, 92, 68, 0.22)';
     ctx.beginPath();
     ctx.arc(-1.5, headY + 1, 9.5, Math.PI * 0.5, Math.PI * 1.5);
     ctx.fill();
 
-    // Нос
     ctx.fillStyle = '#d4aa8a';
     ctx.beginPath();
     ctx.moveTo(10, headY - 2);
@@ -669,7 +656,6 @@ function drawEthanHD() {
     ctx.closePath();
     ctx.fill();
 
-    // Бровь и глаз
     ctx.strokeStyle = '#4a3728';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -682,11 +668,9 @@ function drawEthanHD() {
     ctx.arc(7.5, headY - 0.5, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Лёгкий блик в глазу
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(7.8, headY - 1.4, 0.9, 0.9);
 
-    // Губы / лёгкая тень рта
     ctx.strokeStyle = '#9c6f55';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -694,13 +678,11 @@ function drawEthanHD() {
     ctx.lineTo(10.5, headY + 6.5);
     ctx.stroke();
 
-    // Густые русые растрёпанные волосы Итана
     ctx.fillStyle = '#6e553c';
     ctx.beginPath();
     ctx.arc(-0.5, headY - 2, 11.2, Math.PI * 0.78, Math.PI * 2.15);
     ctx.fill();
 
-    // Пряди и объём волос
     const tufts = [
         [-11, headY - 2, -14, headY + 4, -7, headY + 3],
         [-8, headY - 10, -12, headY - 15, -4, headY - 12],
@@ -717,7 +699,6 @@ function drawEthanHD() {
         ctx.fill();
     });
 
-    // Светлый блик на волосах
     ctx.strokeStyle = '#8f7153';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -725,42 +706,44 @@ function drawEthanHD() {
     ctx.lineTo(2, headY - 11);
     ctx.stroke();
 
-    // 5. Ближняя рука с фонариком
+    ctx.restore();
+
+    // 5. Ближняя рука с фонариком (опущена вниз/вперёд, держит фонарик горизонтально)
     ctx.save();
-    ctx.translate(1, shoulderY + 3);
-    const frontArmAngle = player.isMoving ? armSwing * 0.35 - 0.42 : -0.42;
+    ctx.translate(shoulderX, shoulderY);
     ctx.rotate(frontArmAngle);
 
-    // Рукав куртки
     ctx.fillStyle = '#3d4542';
     ctx.beginPath();
     ctx.roundRect(-4.5, 0, 10, 18, 4);
     ctx.fill();
 
-    // Манжет толстовки
     ctx.fillStyle = '#636a67';
     ctx.fillRect(-3.5, 16, 8, 3);
 
-    // Кисть
     ctx.fillStyle = '#e0b899';
     ctx.beginPath();
     ctx.roundRect(-3.5, 19, 7.5, 6, 2.5);
     ctx.fill();
 
-    // Металлический фонарик
+    // Компенсируем поворот руки, чтобы сам фонарик светил строго вперёд
+    ctx.save();
+    ctx.translate(0.5, 22);
+    ctx.rotate(-frontArmAngle);
+
     ctx.fillStyle = '#191c1b';
     ctx.beginPath();
-    ctx.roundRect(-1, 21, 13, 5.5, 1.5);
+    ctx.roundRect(0, -2.5, 11.5, 5, 1.5);
     ctx.fill();
 
-    // Ребристая головка фонарика и линза
     ctx.fillStyle = '#2d3330';
-    ctx.fillRect(10, 20, 3.5, 7.5);
+    ctx.fillRect(10.5, -3.5, 3, 7);
     ctx.fillStyle = '#f5ffea';
-    ctx.fillRect(13.5, 20.5, 2, 6.5);
+    ctx.fillRect(13.5, -3, 1.8, 6);
 
     ctx.restore();
     ctx.restore();
+
     ctx.restore();
 }
 
@@ -846,4 +829,5 @@ gameLoop();
 </script>
 </body>
 </html>
+
 
