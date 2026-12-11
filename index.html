@@ -62,6 +62,10 @@
             align-items: center;
             gap: 10px;
         }
+        #ammo-text.low-ammo {
+            color: #f87171;
+            font-weight: bold;
+        }
         #bag-btn {
             background: linear-gradient(180deg, #4b5563, #272d36);
             border: 2px solid #8b9bb4;
@@ -310,7 +314,7 @@
             display: none;
             position: absolute;
             bottom: 14px;
-            gap: 10px;
+            gap: 8px;
             z-index: 10;
         }
         #touch-left-group {
@@ -334,7 +338,7 @@
         }
         .touch-btn.action-btn {
             width: auto;
-            padding: 0 12px;
+            padding: 0 11px;
             font-size: 12px;
             font-family: 'Courier New', Courier, monospace;
         }
@@ -360,12 +364,13 @@
         <span>EVIL: ZERO // DARK FOREST</span>
         <div class="hud-right">
             <span id="equipped-text">РУКА: ПИСТОЛЕТ</span>
+            <span id="ammo-text">ПАТРОНЫ: 12 / 36</span>
             <span id="coords">POS: 0m</span>
             <button id="bag-btn" type="button">СУМКА</button>
         </div>
     </div>
 
-    <div id="controls-hint">A/D — идти | W/Space — прыжок | E — сундук | F — выстрел | I — сумка</div>
+    <div id="controls-hint">A/D — идти | W/Space — прыжок | E — сундук | F — выстрел | R — перезарядка | I — сумка</div>
     <div id="prompt"></div>
 
     <!-- Инвентарь в стиле Resident Evil 2 -->
@@ -414,6 +419,7 @@
     </div>
     <div class="touch-group" id="touch-right-group">
         <div class="touch-btn action-btn" id="btn-chest">СУНДУК</div>
+        <div class="touch-btn action-btn" id="btn-reload">ПЕРЕЗАРЯДКА</div>
         <div class="touch-btn action-btn" id="btn-fire">ВЫСТРЕЛ</div>
         <div class="touch-btn" id="btn-jump">▲</div>
     </div>
@@ -424,6 +430,7 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const coordsDisplay = document.getElementById('coords');
 const equippedDisplay = document.getElementById('equipped-text');
+const ammoDisplay = document.getElementById('ammo-text');
 const promptEl = document.getElementById('prompt');
 
 const bagBtn = document.getElementById('bag-btn');
@@ -441,6 +448,16 @@ const WORLD_WIDTH = 3400;
 const GROUND_Y = 455;
 const WATER_SURFACE_Y = 478;
 const GRAVITY = 0.65;
+
+// Параметры пистолета и перезарядки
+const MAGAZINE_SIZE = 12;
+const RELOAD_DURATION = 52; // ~0.85 сек при 60 fps
+let ammoInMag = MAGAZINE_SIZE;
+let reserveAmmo = 36;
+let isReloading = false;
+let reloadTimer = 0;
+let actionFeedbackText = '';
+let actionFeedbackTimer = 0;
 
 // Река и деревянный мост в лесу
 const river = {
@@ -469,12 +486,16 @@ let cameraX = 0;
 let isBagOpen = false;
 let worldTime = 0;
 
+function getPistolDescription() {
+    return `Компактный пистолет (${ammoInMag}/${reserveAmmo} патр.). Выстрел: F, перезарядка: R.`;
+}
+
 // Сумка на 6 слотов (в 1-м слоте сразу пистолет, экипирован)
 const inventory = [
     {
         id: 'pistol',
         name: 'Пистолет',
-        desc: 'Компактный пистолет. Надёжен в тёмном лесу (выстрел: F или кнопка ВЫСТРЕЛ).'
+        get desc() { return getPistolDescription(); }
     },
     null,
     null,
@@ -539,6 +560,53 @@ const player = {
     isMoving: false
 };
 
+function showFeedback(text, duration = 65) {
+    actionFeedbackText = text;
+    actionFeedbackTimer = duration;
+}
+
+function updateAmmoHud() {
+    if (isReloading) {
+        ammoDisplay.textContent = `ПАТРОНЫ: RELOAD (${ammoInMag}/${reserveAmmo})`;
+        ammoDisplay.classList.add('low-ammo');
+    } else {
+        ammoDisplay.textContent = `ПАТРОНЫ: ${ammoInMag} / ${reserveAmmo}`;
+        ammoDisplay.classList.toggle('low-ammo', ammoInMag === 0);
+    }
+}
+
+function startReload() {
+    if (isBagOpen || isReloading) return;
+    const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
+    if (!eqItem || eqItem.id !== 'pistol') {
+        showFeedback('Сначала возьмите пистолет в руку');
+        return;
+    }
+    if (ammoInMag >= MAGAZINE_SIZE) {
+        showFeedback('Магазин уже полон');
+        return;
+    }
+    if (reserveAmmo <= 0) {
+        showFeedback('Нет запасных патронов');
+        return;
+    }
+
+    isReloading = true;
+    reloadTimer = RELOAD_DURATION;
+    updateAmmoHud();
+}
+
+function finishReload() {
+    const needed = MAGAZINE_SIZE - ammoInMag;
+    const transferred = Math.min(needed, reserveAmmo);
+    ammoInMag += transferred;
+    reserveAmmo -= transferred;
+    isReloading = false;
+    reloadTimer = 0;
+    updateAmmoHud();
+    showFeedback(`Перезаряжено (${ammoInMag}/${reserveAmmo})`, 50);
+}
+
 // --- ОТРИСОВКА ИКОНОК В СЛОТАХ СУМКИ ---
 function drawItemIcon(canvasEl, itemId) {
     const cctx = canvasEl.getContext('2d');
@@ -546,7 +614,6 @@ function drawItemIcon(canvasEl, itemId) {
     if (!itemId) return;
 
     if (itemId === 'pistol') {
-        // Рукоятка с наклоном
         cctx.fillStyle = '#232826';
         cctx.beginPath();
         cctx.moveTo(15, 22);
@@ -556,11 +623,9 @@ function drawItemIcon(canvasEl, itemId) {
         cctx.closePath();
         cctx.fill();
 
-        // Накладки на рукоятке
         cctx.fillStyle = '#474f4c';
         cctx.fillRect(15.5, 25, 5.5, 9);
 
-        // Спусковая скоба и курок
         cctx.strokeStyle = '#6c7571';
         cctx.lineWidth = 1.6;
         cctx.beginPath();
@@ -573,13 +638,11 @@ function drawItemIcon(canvasEl, itemId) {
         cctx.fillStyle = '#9aa39e';
         cctx.fillRect(25, 23, 1.5, 4);
 
-        // Затвор и ствол
         cctx.fillStyle = '#3b423f';
         cctx.beginPath();
         cctx.roundRect(11, 13, 33, 9.5, 2);
         cctx.fill();
 
-        // Верхняя грань затвора и мушка
         cctx.fillStyle = '#8a948f';
         cctx.fillRect(12, 14, 30, 2);
         cctx.fillStyle = '#232826';
@@ -605,6 +668,7 @@ function drawItemIcon(canvasEl, itemId) {
 function updateHudEquipped() {
     const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
     equippedDisplay.textContent = eqItem ? `РУКА: ${eqItem.name.toUpperCase()}` : 'РУКА: ПУСТО';
+    updateAmmoHud();
 }
 
 function renderBagGrid() {
@@ -640,7 +704,7 @@ function renderBagGrid() {
         if (item) {
             const nameEl = document.createElement('span');
             nameEl.className = 're-slot-name';
-            nameEl.textContent = item.name;
+            nameEl.textContent = item.id === 'pistol' ? `${item.name} (${ammoInMag})` : item.name;
             slotEl.appendChild(nameEl);
         }
 
@@ -695,6 +759,8 @@ document.getElementById('cmd-equip').addEventListener('click', () => {
 document.getElementById('cmd-unequip').addEventListener('click', () => {
     if (equippedSlot === selectedSlot) {
         equippedSlot = null;
+        isReloading = false;
+        reloadTimer = 0;
         renderBagGrid();
         descBox.textContent = 'Предмет убран из руки.';
     }
@@ -734,8 +800,20 @@ function interactWithChest() {
 }
 
 function shootPistol() {
+    if (isReloading) {
+        showFeedback('Идёт перезарядка...', 35);
+        return;
+    }
     const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
     if (!eqItem || eqItem.id !== 'pistol') return;
+
+    if (ammoInMag <= 0) {
+        showFeedback(reserveAmmo > 0 ? 'Магазин пуст — нажмите R для перезарядки' : 'Нет патронов!', 55);
+        return;
+    }
+
+    ammoInMag--;
+    updateAmmoHud();
 
     const muzzleX = player.x + (player.dir === 1 ? player.width + 18 : -18);
     const muzzleY = player.y + 39;
@@ -747,6 +825,10 @@ function shootPistol() {
         life: 60
     });
     muzzleFlash = 4;
+
+    if (ammoInMag === 0 && reserveAmmo > 0) {
+        showFeedback('Обойма пуста! Нажмите R для перезарядки', 75);
+    }
 }
 
 renderBagGrid();
@@ -782,6 +864,9 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyF') {
         shootPistol();
     }
+    if (e.code === 'KeyR') {
+        startReload();
+    }
 });
 
 window.addEventListener('keyup', (e) => {
@@ -794,6 +879,7 @@ const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
 const btnJump = document.getElementById('btn-jump');
 const btnChest = document.getElementById('btn-chest');
+const btnReload = document.getElementById('btn-reload');
 const btnFire = document.getElementById('btn-fire');
 
 btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) keys.left = true; });
@@ -802,6 +888,7 @@ btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagO
 btnRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
 btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
 btnChest.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) interactWithChest(); });
+btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(); });
 btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) shootPistol(); });
 
 // Генерация объектов леса
@@ -1673,8 +1760,9 @@ function drawEthanHD() {
 
     const shoulderX = 1;
     const shoulderY = -63;
+    const reloadDip = isReloading ? Math.sin((1 - reloadTimer / RELOAD_DURATION) * Math.PI) * 0.42 : 0;
     const frontArmAngle = hasPistol
-        ? -1.25
+        ? -1.25 + reloadDip
         : (player.isMoving ? armSwing * 0.35 + 0.32 : 0.32);
 
     const hipY = -36;
@@ -1761,7 +1849,6 @@ function drawEthanHD() {
     ctx.arc(-1.5, headY + 1, 9.2, Math.PI * 0.5, Math.PI * 1.5);
     ctx.fill();
 
-    // Небольшой нос
     ctx.fillStyle = '#d4aa8a';
     ctx.beginPath();
     ctx.moveTo(10, headY - 1.5);
@@ -1770,7 +1857,6 @@ function drawEthanHD() {
     ctx.closePath();
     ctx.fill();
 
-    // Бровь и глаз
     ctx.strokeStyle = '#4a3728';
     ctx.lineWidth = 1.9;
     ctx.beginPath();
@@ -1786,7 +1872,6 @@ function drawEthanHD() {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(7.6, headY - 1.3, 0.8, 0.8);
 
-    // Аккуратные волосы с мягкой формой и слоями
     ctx.fillStyle = '#5c4631';
     ctx.beginPath();
     ctx.arc(-0.5, headY - 2.2, 10.8, Math.PI * 0.72, Math.PI * 2.08);
@@ -1796,7 +1881,6 @@ function drawEthanHD() {
     ctx.closePath();
     ctx.fill();
 
-    // Объёмный верхний слой волос
     ctx.fillStyle = '#73583e';
     ctx.beginPath();
     ctx.moveTo(-9.5, headY - 3);
@@ -1807,7 +1891,6 @@ function drawEthanHD() {
     ctx.closePath();
     ctx.fill();
 
-    // Лёгкий блик на волосах
     ctx.strokeStyle = '#967656';
     ctx.lineWidth = 1.5;
     ctx.lineCap = 'round';
@@ -1818,7 +1901,7 @@ function drawEthanHD() {
 
     ctx.restore();
 
-    // 5. Ближняя рука с более реалистичным пистолетом
+    // 5. Ближняя рука с пистолетом или кружкой
     ctx.save();
     ctx.translate(shoulderX, shoulderY);
     ctx.rotate(frontArmAngle);
@@ -1841,7 +1924,6 @@ function drawEthanHD() {
     ctx.rotate(-frontArmAngle);
 
     if (hasPistol) {
-        // Рукоятка с лёгким наклоном назад
         ctx.fillStyle = '#1b1f1e';
         ctx.beginPath();
         ctx.moveTo(1.5, 1.5);
@@ -1851,7 +1933,6 @@ function drawEthanHD() {
         ctx.closePath();
         ctx.fill();
 
-        // Спусковая скоба и курок
         ctx.strokeStyle = '#5c6662';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
@@ -1864,13 +1945,11 @@ function drawEthanHD() {
         ctx.fillStyle = '#9aa39e';
         ctx.fillRect(7.2, 2.2, 1.2, 3.2);
 
-        // Затвор и ствол
         ctx.fillStyle = '#262c2a';
         ctx.beginPath();
         ctx.roundRect(0.5, -3.8, 17, 5.8, 1.4);
         ctx.fill();
 
-        // Светлая верхняя грань затвора и прицел
         ctx.fillStyle = '#75807b';
         ctx.fillRect(1.5, -3, 15, 1.4);
         ctx.fillStyle = '#161918';
@@ -1898,6 +1977,20 @@ function drawEthanHD() {
     ctx.restore();
     ctx.restore();
     ctx.restore();
+
+    // Полоска перезарядки над персонажем
+    if (isReloading) {
+        const progress = 1 - (reloadTimer / RELOAD_DURATION);
+        const barW = 48;
+        const barH = 5;
+        const barX = centerX - barW / 2;
+        const barY = player.y - 14 + bodyBob;
+
+        ctx.fillStyle = 'rgba(10, 15, 18, 0.85)';
+        ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+        ctx.fillStyle = '#93c5fd';
+        ctx.fillRect(barX, barY, barW * progress, barH);
+    }
 }
 
 function drawBullets() {
@@ -1915,6 +2008,20 @@ function drawBullets() {
 function update() {
     if (isBagOpen) return;
     worldTime++;
+
+    if (isReloading) {
+        reloadTimer--;
+        if (reloadTimer <= 0) {
+            finishReload();
+        }
+    }
+
+    if (actionFeedbackTimer > 0) {
+        actionFeedbackTimer--;
+        if (actionFeedbackTimer === 0) {
+            actionFeedbackText = '';
+        }
+    }
 
     fireflies.forEach(f => {
         f.x += f.speedX;
@@ -1987,7 +2094,10 @@ function update() {
     if (muzzleFlash > 0) muzzleFlash--;
 
     const distToChest = Math.abs((player.x + player.width / 2) - (chest.x + chest.width / 2));
-    if (distToChest <= 75 && !chest.opened && chest.hasMug) {
+    if (actionFeedbackText) {
+        promptEl.style.display = 'block';
+        promptEl.textContent = actionFeedbackText;
+    } else if (distToChest <= 75 && !chest.opened && chest.hasMug) {
         promptEl.style.display = 'block';
         promptEl.textContent = '[E] Открыть сундук и взять кружку';
     } else {
