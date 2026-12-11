@@ -1382,14 +1382,14 @@ function drawRiverAndBridgeBack() {
     const bridgeBounce = playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0;
 
     if (rEnd > -80 && rStart < canvas.width + 80) {
-        // Водопад и утёс отодвинуты дальше от центра моста (ближе к правому краю реки)
-        const wfX = rStart + rWidth * 0.72;
+        // Водопад и утёс ровно по центру реки, чуть в глубине
         const wfW = 30;
+        const wfX = rStart + rWidth * 0.5 - wfW / 2;
 
         const cliffLeft = wfX - 18;
         const cliffW = wfW + 36;
-        const cliffTop = GROUND_Y - 52;
-        ctx.fillStyle = '#18201c';
+        const cliffTop = GROUND_Y - 54;
+        ctx.fillStyle = '#171f1b';
         ctx.beginPath();
         ctx.moveTo(cliffLeft, GROUND_Y + 4);
         ctx.lineTo(cliffLeft + 6, cliffTop + 10);
@@ -1663,7 +1663,7 @@ function drawEthanHD() {
     ctx.ellipse(centerX, supportY + 2, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Направленный луч наплечного фонаря — вынесен чуть вперёд от плеча без резкой засветки рядом с телом
+    // Направленный луч наплечного фонаря
     ctx.save();
     ctx.translate(centerX + player.dir * 12, baseY - 64 + bodyBob);
     ctx.scale(player.dir, 1);
