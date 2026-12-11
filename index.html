@@ -472,12 +472,22 @@ const tabItem = document.getElementById('tab-item');
 const tabFile = document.getElementById('tab-file');
 const tabClose = document.getElementById('tab-close');
 
-// --- ПРОСТОЙ МЕХАНИЧЕСКИЙ ЗВУК (WEB AUDIO API) ---
+// --- УЛУЧШЕННЫЙ ЗВУК ВЫСТРЕЛА И ПЕРЕЗАРЯДКИ (WEB AUDIO API) ---
 let audioCtx = null;
+let noiseBuffer = null;
+
 function ensureAudio() {
     if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass) audioCtx = new AudioContextClass();
+        if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+            const sampleRate = audioCtx.sampleRate;
+            noiseBuffer = audioCtx.createBuffer(1, sampleRate * 0.4, sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+        }
     }
     if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume();
@@ -488,72 +498,133 @@ function playGunSound(type) {
     ensureAudio();
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
+    const pitchJitter = 0.96 + Math.random() * 0.08;
 
     if (type === 'shoot') {
-        // Короткий ударный выстрел
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.exponentialRampToValueAtTime(34, now + 0.14);
-        gain.gain.setValueAtTime(0.28, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.15);
+        // 1. Взрывной шум пороховых газов с быстрым спадом
+        if (noiseBuffer) {
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = noiseBuffer;
+            noise.playbackRate.setValueAtTime(pitchJitter, now);
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(1450 * pitchJitter, now);
+            filter.frequency.exponentialRampToValueAtTime(280, now + 0.16);
+            filter.Q.setValueAtTime(0.85, now);
+
+            const noiseGain = audioCtx.createGain();
+            noiseGain.gain.setValueAtTime(0.55, now);
+            noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+            noise.connect(filter);
+            filter.connect(noiseGain);
+            noiseGain.connect(audioCtx.destination);
+            noise.start(now);
+            noise.stop(now + 0.18);
+        }
+
+        // 2. Низкочастотный «удар» в грудь
+        const punchOsc = audioCtx.createOscillator();
+        const punchGain = audioCtx.createGain();
+        punchOsc.type = 'sine';
+        punchOsc.frequency.setValueAtTime(135 * pitchJitter, now);
+        punchOsc.frequency.exponentialRampToValueAtTime(32, now + 0.11);
+        punchGain.gain.setValueAtTime(0.45, now);
+        punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        punchOsc.connect(punchGain);
+        punchGain.connect(audioCtx.destination);
+        punchOsc.start(now);
+        punchOsc.stop(now + 0.12);
+
+        // 3. Металлический лязг затвора
+        const slideOsc = audioCtx.createOscillator();
+        const slideGain = audioCtx.createGain();
+        slideOsc.type = 'triangle';
+        slideOsc.frequency.setValueAtTime(1900 * pitchJitter, now + 0.015);
+        slideOsc.frequency.exponentialRampToValueAtTime(520, now + 0.065);
+        slideGain.gain.setValueAtTime(0.14, now + 0.015);
+        slideGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        slideOsc.connect(slideGain);
+        slideGain.connect(audioCtx.destination);
+        slideOsc.start(now + 0.015);
+        slideOsc.stop(now + 0.075);
     } else if (type === 'dry') {
-        // Сухой щелчок бойка на пустом магазине
+        // Сухой щелчок бойка и затвора при пустом магазине
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(980, now);
-        osc.frequency.exponentialRampToValueAtTime(420, now + 0.035);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.frequency.setValueAtTime(1120 * pitchJitter, now);
+        osc.frequency.exponentialRampToValueAtTime(380, now + 0.03);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
         osc.start(now);
-        osc.stop(now + 0.04);
+        osc.stop(now + 0.035);
     } else if (type === 'magOut') {
-        // Отщёлкивание магазина
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(220, now + 0.06);
-        gain.gain.setValueAtTime(0.09, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.065);
-    } else if (type === 'magIn') {
-        // Вставка нового магазина с щелчком фиксатора
+        // Резкий щелчок кнопки сброса магазина
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(260, now);
-        osc.frequency.exponentialRampToValueAtTime(640, now + 0.055);
-        gain.gain.setValueAtTime(0.13, now);
+        osc.frequency.setValueAtTime(840 * pitchJitter, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.045);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.05);
+    } else if (type === 'magIn') {
+        // Плотный щелчок фиксатора нового магазина
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(210 * pitchJitter, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.06);
+        gain.gain.setValueAtTime(0.24, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
         osc.start(now);
         osc.stop(now + 0.065);
+
+        const clickOsc = audioCtx.createOscillator();
+        const clickGain = audioCtx.createGain();
+        clickOsc.type = 'triangle';
+        clickOsc.frequency.setValueAtTime(1350 * pitchJitter, now + 0.015);
+        clickOsc.frequency.exponentialRampToValueAtTime(520, now + 0.055);
+        clickGain.gain.setValueAtTime(0.14, now + 0.015);
+        clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        clickOsc.connect(clickGain);
+        clickGain.connect(audioCtx.destination);
+        clickOsc.start(now + 0.015);
+        clickOsc.stop(now + 0.06);
     } else if (type === 'slideRelease') {
-        // Снятие с затворной задержки / досыл патрона
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(760, now);
-        osc.frequency.exponentialRampToValueAtTime(310, now + 0.07);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.075);
+        // Снятие затвора с задержки и досыл патрона
+        const osc1 = audioCtx.createOscillator();
+        const gain1 = audioCtx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(1550 * pitchJitter, now);
+        osc1.frequency.exponentialRampToValueAtTime(460, now + 0.055);
+        gain1.gain.setValueAtTime(0.18, now);
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc1.connect(gain1);
+        gain1.connect(audioCtx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.06);
+
+        const osc2 = audioCtx.createOscillator();
+        const gain2 = audioCtx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(420 * pitchJitter, now + 0.045);
+        osc2.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+        gain2.gain.setValueAtTime(0.16, now + 0.045);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+        osc2.connect(gain2);
+        gain2.connect(audioCtx.destination);
+        osc2.start(now + 0.045);
+        osc2.stop(now + 0.095);
     }
 }
 
@@ -565,8 +636,8 @@ const GRAVITY = 0.65;
 
 // Параметры пистолета в стиле Resident Evil 2 (12 в магазине + 1 в патроннике)
 const MAGAZINE_SIZE = 12;
-const TACTICAL_RELOAD_DURATION = 54; // ~0.9 сек (если патрон в патроннике)
-const EMPTY_RELOAD_DURATION = 74;    // ~1.23 сек (полная перезарядка со снятием с задержки)
+const TACTICAL_RELOAD_DURATION = 56; // ~0.93 сек (с патроном в патроннике)
+const EMPTY_RELOAD_DURATION = 78;    // ~1.30 сек (полная перезарядка со снятием с задержки)
 
 let ammoInGun = MAGAZINE_SIZE; // 12 (макс. 13 с патроном в стволе)
 let isReloading = false;
@@ -805,7 +876,7 @@ function finishReload() {
     slideLockedBack = false;
 
     if (!isTacticalReload) {
-        recoilOffset = 3.2; // визуальный откат снятия с затворной задержки
+        recoilOffset = 3.2;
     }
 
     updateAmmoHud();
@@ -860,7 +931,6 @@ function drawItemIcon(canvasEl, itemId) {
         cctx.fillRect(41, 11.5, 2.5, 2.5);
         cctx.fillRect(15, 11.5, 2, 2);
     } else if (itemId === 'ammo9mm') {
-        // Коробка патронов 9mm в стиле RE2
         cctx.fillStyle = '#1e3a5f';
         cctx.beginPath();
         cctx.roundRect(12, 13, 30, 22, 2);
@@ -873,7 +943,6 @@ function drawItemIcon(canvasEl, itemId) {
         cctx.fillRect(15, 15, 14, 2);
         cctx.fillRect(15, 26, 20, 2);
 
-        // Два латунных патрона рядом
         cctx.fillStyle = '#d4af37';
         cctx.fillRect(36, 24, 3, 9);
         cctx.fillRect(40, 24, 3, 9);
@@ -906,7 +975,6 @@ function updateHudEquipped() {
 function handleSlotClick(idx) {
     const clickedItem = inventory[idx];
 
-    // Режим COMBINE (соединение предметов в духе RE2)
     if (combineSourceSlot !== null) {
         const sourceItem = inventory[combineSourceSlot];
         if (combineSourceSlot !== idx && sourceItem && clickedItem) {
@@ -1109,7 +1177,7 @@ function shootPistol() {
     }
 
     updateAmmoHud();
-    recoilOffset = 8.2;
+    recoilOffset = 8.4;
     playGunSound('shoot');
 
     const muzzleX = player.x + (player.dir === 1 ? player.width + 18 : -18);
@@ -1122,7 +1190,6 @@ function shootPistol() {
         life: 60
     });
 
-    // Выброс латунной гильзы
     casings.push({
         x: player.x + player.width / 2 + player.dir * 6,
         y: player.y + 37,
@@ -2071,7 +2138,7 @@ function drawEthanHD() {
     const shoulderX = 1;
     const shoulderY = -63;
 
-    // Фазы перезарядки RE2
+    // Плавные фазы перезарядки RE2
     const reloadProgress = isReloading ? (1 - reloadTimer / reloadDurationCurrent) : 0;
     let reloadArmAngle = 0;
     let magInserted = true;
@@ -2082,30 +2149,29 @@ function drawEthanHD() {
 
     if (isReloading) {
         if (reloadProgress < 0.34) {
-            // 1. Отвод пистолета на себя + сброс старого магазина
-            reloadArmAngle = (reloadProgress / 0.34) * 0.44;
+            const easeOut = 1 - Math.pow(1 - reloadProgress / 0.34, 2);
+            reloadArmAngle = easeOut * 0.42;
             magInserted = reloadProgress < 0.12;
-            leftArmAngle = 0.25; // левая рука тянется к подсумку на поясе
+            leftArmAngle = 0.22;
         } else if (reloadProgress < 0.72) {
-            // 2. Левая рука подносит новый магазин к рукоятке
             const insertP = (reloadProgress - 0.34) / 0.38;
-            reloadArmAngle = 0.44 - insertP * 0.24;
-            magInserted = insertP >= 0.72;
+            const smoothInsert = insertP * insertP * (3 - 2 * insertP);
+            reloadArmAngle = 0.42 - smoothInsert * 0.22;
+            magInserted = insertP >= 0.74;
             showFreshMagInLeftHand = !magInserted;
-            freshMagOffsetY = (1 - insertP) * 14;
-            leftArmAngle = -0.82 - insertP * 0.22;
+            freshMagOffsetY = (1 - smoothInsert) * 12;
+            leftArmAngle = -0.80 - smoothInsert * 0.24;
         } else {
-            // 3. Возврат на линию прицеливания (и снятие с затворной задержки при пустом магазине)
             const finishP = (reloadProgress - 0.72) / 0.28;
-            reloadArmAngle = 0.20 * (1 - finishP);
+            const smoothFinish = finishP * finishP * (3 - 2 * finishP);
+            reloadArmAngle = 0.20 * (1 - smoothFinish);
             magInserted = true;
             leftArmAngle = -1.04;
             if (!isTacticalReload && finishP < 0.65) {
-                slideRackPull = Math.sin((finishP / 0.65) * Math.PI) * 3.8;
+                slideRackPull = Math.sin((finishP / 0.65) * Math.PI) * 3.6;
             }
         }
     } else if (hasPistol) {
-        // Двухручный хват RE2 при стрельбе и прицеливании
         leftArmAngle = -1.08;
     }
 
@@ -2116,7 +2182,7 @@ function drawEthanHD() {
 
     const hipY = -36;
 
-    // 1. Дальняя рука (в RE2 поддерживает пистолет или вставляет магазин)
+    // 1. Дальняя рука
     ctx.save();
     ctx.translate(hasPistol ? 2 : -1, shoulderY);
     ctx.rotate(leftArmAngle);
@@ -2280,13 +2346,11 @@ function drawEthanHD() {
     ctx.rotate(-frontArmAngle);
 
     if (hasPistol) {
-        // Положение затвора: откат при выстреле, фиксация при пустом магазине или досыл при перезарядке
         let slideKick = -recoilOffset * 0.45 - slideRackPull;
         if (slideLockedBack && !isReloading) {
             slideKick = -3.6;
         }
 
-        // Рукоятка
         ctx.fillStyle = '#1b1f1e';
         ctx.beginPath();
         ctx.moveTo(1.5, 1.5);
@@ -2296,13 +2360,11 @@ function drawEthanHD() {
         ctx.closePath();
         ctx.fill();
 
-        // Пятка магазина в нижней части рукоятки
         if (magInserted) {
             ctx.fillStyle = '#3e4643';
             ctx.fillRect(0.2, 8.8, 5, 1.7);
         }
 
-        // Спусковая скоба и курок
         ctx.strokeStyle = '#5c6662';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
@@ -2315,11 +2377,9 @@ function drawEthanHD() {
         ctx.fillStyle = '#9aa39e';
         ctx.fillRect(7.2, 2.2, 1.2, 3.2);
 
-        // Открытый ствол под затвором (виден, когда затвор отведён назад)
         ctx.fillStyle = '#8b9490';
         ctx.fillRect(6, -3.2, 11.5, 2.4);
 
-        // Подвижный кожух-затвор
         ctx.fillStyle = '#262c2a';
         ctx.beginPath();
         ctx.roundRect(0.5 + slideKick, -3.8, 17, 5.8, 1.4);
@@ -2424,11 +2484,11 @@ function update() {
     if (isReloading) {
         reloadTimer--;
         const p = 1 - (reloadTimer / reloadDurationCurrent);
-        if (p >= 0.60 && !soundFlags.magIn) {
+        if (p >= 0.58 && !soundFlags.magIn) {
             soundFlags.magIn = true;
             playGunSound('magIn');
         }
-        if (!isTacticalReload && p >= 0.82 && !soundFlags.slideRelease) {
+        if (!isTacticalReload && p >= 0.80 && !soundFlags.slideRelease) {
             soundFlags.slideRelease = true;
             playGunSound('slideRelease');
         }
@@ -2444,7 +2504,6 @@ function update() {
         }
     }
 
-    // Физика гильз
     for (let i = casings.length - 1; i >= 0; i--) {
         const c = casings[i];
         c.vy += 0.26;
@@ -2470,7 +2529,6 @@ function update() {
         if (c.life <= 0) casings.splice(i, 1);
     }
 
-    // Физика сброшенного магазина
     if (droppedMag) {
         droppedMag.vy += 0.28;
         droppedMag.x += droppedMag.vx;
