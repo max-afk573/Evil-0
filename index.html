@@ -500,28 +500,16 @@ const chest = {
 const bullets = [];
 let muzzleFlash = 0;
 
-// Атмосферные лесные светлячки, падающие листья, брызги водопада и сырость/дождинки
+// Атмосферные лесные светлячки, брызги водопада и дождинки
 const fireflies = [];
 for (let i = 0; i < 48; i++) {
     fireflies.push({
         x: Math.random() * WORLD_WIDTH,
-        y: 175 + Math.random() * 255,
+        y: 195 + Math.random() * 235,
         r: 1.1 + Math.random() * 1.9,
         phase: Math.random() * Math.PI * 2,
         speedX: (Math.random() - 0.5) * 0.35,
         speedY: (Math.random() - 0.5) * 0.25
-    });
-}
-
-const fallingLeaves = [];
-for (let i = 0; i < 32; i++) {
-    fallingLeaves.push({
-        x: Math.random() * WORLD_WIDTH,
-        y: Math.random() * GROUND_Y,
-        size: 3 + Math.random() * 3.5,
-        fallSpeed: 0.45 + Math.random() * 0.55,
-        swayPhase: Math.random() * Math.PI * 2,
-        color: i % 3 === 0 ? '#3a2c1d' : (i % 2 === 0 ? '#1d3b27' : '#29472c')
     });
 }
 
@@ -814,20 +802,22 @@ function isNearRiver(x, margin = 65) {
     return x > river.startX - margin && x < river.endX + margin;
 }
 
-for (let x = -100; x < WORLD_WIDTH + 200; x += 56) {
+// Дальний план: именно кроны деревьев, а не горы
+for (let x = -120; x < WORLD_WIDTH + 240; x += 68) {
     backgroundTrees.push({
-        x: x + Math.sin(x) * 18,
-        height: 190 + (Math.abs(Math.sin(x * 12.9898)) * 120),
-        width: 44 + (Math.abs(Math.cos(x)) * 26)
+        x: x + Math.sin(x) * 16,
+        trunkH: 85 + (Math.abs(Math.sin(x * 7.1)) * 45),
+        crownR: 38 + (Math.abs(Math.cos(x * 3.7)) * 20)
     });
 }
 
+// Средний план: лесные деревья
 for (let x = 40; x < WORLD_WIDTH - 40; x += 145) {
     if (isNearRiver(x, 90)) continue;
     midTrees.push({
         x: x + Math.cos(x) * 22,
-        height: 155 + (Math.abs(Math.sin(x * 7.13)) * 75),
-        width: 34 + (Math.abs(Math.cos(x * 3.1)) * 18)
+        trunkH: 105 + (Math.abs(Math.sin(x * 7.13)) * 45),
+        crownR: 36 + (Math.abs(Math.cos(x * 3.1)) * 16)
     });
 }
 
@@ -839,15 +829,37 @@ while (cursorX < WORLD_WIDTH - 100) {
     if (!isNearRiver(cursorX, 95)) {
         const type = treeTypes[idx % treeTypes.length];
         const scale = 0.9 + (Math.abs(Math.sin(cursorX * 0.13)) * 0.34);
+        const crownTopY = GROUND_Y - (type === 'spruce' ? 245 : type === 'birch' ? 205 : 185) * scale;
         mainTrees.push({
             type: type,
             x: cursorX,
             scale: scale,
+            crownTopY: crownTopY,
             hasMushrooms: idx % 3 === 0
         });
     }
     cursorX += 110 + Math.abs(Math.cos(idx * 2.3)) * 70;
     idx++;
+}
+
+// Листья спавнятся строго в кронах деревьев и падают до земли
+const fallingLeaves = [];
+function spawnLeafFromCrown() {
+    if (mainTrees.length === 0) return;
+    const t = mainTrees[Math.floor(Math.random() * mainTrees.length)];
+    fallingLeaves.push({
+        x: t.x + (Math.random() - 0.5) * 65 * t.scale,
+        y: t.crownTopY + Math.random() * 34 * t.scale,
+        size: 2.8 + Math.random() * 2.8,
+        fallSpeed: 0.45 + Math.random() * 0.5,
+        swayPhase: Math.random() * Math.PI * 2,
+        color: Math.random() < 0.33 ? '#3a2c1d' : (Math.random() < 0.5 ? '#1d3b27' : '#29472c')
+    });
+}
+
+for (let i = 0; i < 24; i++) {
+    spawnLeafFromCrown();
+    fallingLeaves[i].y = fallingLeaves[i].y + Math.random() * (GROUND_Y - fallingLeaves[i].y);
 }
 
 const logPositions = [360, 890, 1240, 2020, 2680];
@@ -942,30 +954,32 @@ function drawSkyAndMoon() {
 }
 
 function drawBackgroundForest() {
-    ctx.fillStyle = '#0c1511';
+    // Дальний слой деревьев (стволы + округлые лесные кроны)
     backgroundTrees.forEach(t => {
-        const screenX = t.x - cameraX * 0.45;
-        if (screenX < -100 || screenX > canvas.width + 100) return;
+        const sx = t.x - cameraX * 0.45;
+        if (sx < -140 || sx > canvas.width + 140) return;
 
-        ctx.beginPath();
-        ctx.moveTo(screenX, GROUND_Y);
-        ctx.lineTo(screenX + t.width / 2, GROUND_Y - t.height);
-        ctx.lineTo(screenX + t.width, GROUND_Y);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillStyle = '#0a120e';
+        ctx.fillRect(sx - 4, GROUND_Y - t.trunkH, 8, t.trunkH);
+
+        ctx.fillStyle = '#0c1611';
+        drawCircle(sx - t.crownR * 0.55, GROUND_Y - t.trunkH + 6, t.crownR * 0.72);
+        drawCircle(sx + t.crownR * 0.55, GROUND_Y - t.trunkH + 8, t.crownR * 0.68);
+        drawCircle(sx, GROUND_Y - t.trunkH - 8, t.crownR * 0.85);
     });
 
-    ctx.fillStyle = '#0f1b16';
+    // Средний слой деревьев
     midTrees.forEach(t => {
-        const screenX = t.x - cameraX * 0.72;
-        if (screenX < -100 || screenX > canvas.width + 100) return;
+        const sx = t.x - cameraX * 0.72;
+        if (sx < -140 || sx > canvas.width + 140) return;
 
-        ctx.beginPath();
-        ctx.moveTo(screenX, GROUND_Y);
-        ctx.lineTo(screenX + t.width / 2, GROUND_Y - t.height);
-        ctx.lineTo(screenX + t.width, GROUND_Y);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillStyle = '#0e1813';
+        ctx.fillRect(sx - 5, GROUND_Y - t.trunkH, 10, t.trunkH);
+
+        ctx.fillStyle = '#101d16';
+        drawCircle(sx - t.crownR * 0.5, GROUND_Y - t.trunkH + 4, t.crownR * 0.7);
+        drawCircle(sx + t.crownR * 0.5, GROUND_Y - t.trunkH + 6, t.crownR * 0.68);
+        drawCircle(sx, GROUND_Y - t.trunkH - 10, t.crownR * 0.82);
     });
 
     const drift = Math.sin(worldTime * 0.008) * 28;
@@ -1372,23 +1386,47 @@ function drawRiverAndBridgeBack() {
     const playerOnBridge = playerCenter >= bridge.x && playerCenter <= bridge.x + bridge.width && player.onGround;
     const bridgeBounce = playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0;
 
-    if (rEnd > -60 && rStart < canvas.width + 60) {
+    if (rEnd > -80 && rStart < canvas.width + 80) {
+        const wfX = rStart + rWidth * 0.45;
+        const wfW = 36;
+
+        // Каменистый утёс / земля с мхом, откуда берётся водопад
+        const cliffLeft = wfX - 18;
+        const cliffW = wfW + 36;
+        const cliffTop = GROUND_Y - 46;
+        ctx.fillStyle = '#1b221e';
+        ctx.beginPath();
+        ctx.moveTo(cliffLeft, GROUND_Y + 4);
+        ctx.lineTo(cliffLeft + 6, cliffTop + 8);
+        ctx.lineTo(cliffLeft + cliffW * 0.5, cliffTop);
+        ctx.lineTo(cliffLeft + cliffW - 4, cliffTop + 10);
+        ctx.lineTo(cliffLeft + cliffW, GROUND_Y + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Земля и мох на вершине утёса
+        ctx.fillStyle = '#282219';
+        ctx.fillRect(cliffLeft + 4, cliffTop + 4, cliffW - 8, 8);
+        ctx.fillStyle = '#1e3b28';
+        ctx.fillRect(cliffLeft + 3, cliffTop + 1, cliffW - 6, 5);
+        drawCircle(cliffLeft + 4, cliffTop + 6, 9);
+        drawCircle(cliffLeft + cliffW - 4, cliffTop + 7, 10);
+
+        // Поток воды, падающий с утёса в реку
+        ctx.fillStyle = '#1b3d4a';
+        ctx.fillRect(wfX, cliffTop + 6, wfW, WATER_SURFACE_Y - (cliffTop + 6) + 8);
+        ctx.fillStyle = 'rgba(215, 240, 245, 0.28)';
+        for (let s = 0; s < 5; s++) {
+            const sy = cliffTop + 8 + ((worldTime * 2.5 + s * 12) % (WATER_SURFACE_Y - cliffTop));
+            ctx.fillRect(wfX + 5 + s * 6, sy, 2.5, 10);
+        }
+
         const waterGrad = ctx.createLinearGradient(0, WATER_SURFACE_Y, 0, canvas.height);
         waterGrad.addColorStop(0, '#142d38');
         waterGrad.addColorStop(0.38, '#0c1d26');
         waterGrad.addColorStop(1, '#060d12');
         ctx.fillStyle = waterGrad;
         ctx.fillRect(rStart, WATER_SURFACE_Y, rWidth, canvas.height - WATER_SURFACE_Y);
-
-        const wfX = rStart + rWidth * 0.45;
-        const wfW = 36;
-        ctx.fillStyle = '#1b3d4a';
-        ctx.fillRect(wfX, GROUND_Y - 12, wfW, WATER_SURFACE_Y - (GROUND_Y - 12) + 8);
-        ctx.fillStyle = 'rgba(215, 240, 245, 0.28)';
-        for (let s = 0; s < 5; s++) {
-            const sy = GROUND_Y - 10 + ((worldTime * 2.2 + s * 7) % 34);
-            ctx.fillRect(wfX + 5 + s * 6, sy, 2.5, 8);
-        }
 
         waterfallMist.forEach(m => {
             const mx = wfX + wfW / 2 + m.offsetX + Math.sin(worldTime * 0.04 + m.phase) * 4;
@@ -1435,7 +1473,6 @@ function drawRiverAndBridgeBack() {
         drawReedsAt(rStart + 14, WATER_SURFACE_Y + 2);
         drawReedsAt(rEnd - 14, WATER_SURFACE_Y + 2);
 
-        // Речные камни и блики
         ctx.fillStyle = '#26302d';
         drawCircle(rStart - 6, GROUND_Y + 4, 13);
         drawCircle(rStart + 10, GROUND_Y + 6, 8);
@@ -1633,19 +1670,20 @@ function drawEthanHD() {
     ctx.ellipse(centerX, supportY + 2, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Направленный конус подсвета перед Итаном
+    // Направленный луч наплечного фонаря вперёд
     ctx.save();
-    ctx.translate(centerX + player.dir * 16, baseY - 48 + bodyBob);
+    ctx.translate(centerX + player.dir * 8, baseY - 64 + bodyBob);
     ctx.scale(player.dir, 1);
-    const coneGrad = ctx.createLinearGradient(0, 0, 175, 22);
-    coneGrad.addColorStop(0, 'rgba(225, 240, 210, 0.14)');
+    const coneGrad = ctx.createLinearGradient(0, 0, 210, 12);
+    coneGrad.addColorStop(0, 'rgba(255, 240, 185, 0.22)');
+    coneGrad.addColorStop(0.65, 'rgba(225, 240, 210, 0.07)');
     coneGrad.addColorStop(1, 'rgba(225, 240, 210, 0)');
     ctx.fillStyle = coneGrad;
     ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(175, -42);
-    ctx.lineTo(175, 68);
-    ctx.lineTo(0, 8);
+    ctx.moveTo(0, -3);
+    ctx.lineTo(210, -48);
+    ctx.lineTo(210, 62);
+    ctx.lineTo(0, 5);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -1692,7 +1730,7 @@ function drawEthanHD() {
     // 3. Ближняя нога
     drawDetailedLeg(1, hipY, legSwing, true);
 
-    // 4. Торс
+    // 4. Торс + наплечный фонарь
     ctx.save();
     ctx.translate(0, hipY);
     ctx.rotate(torsoTilt);
@@ -1713,6 +1751,14 @@ function drawEthanHD() {
     ctx.beginPath();
     ctx.roundRect(-10.5, torsoH - 1, 21, Math.abs(torsoH) + 3, 4);
     ctx.fill();
+
+    // Наплечный фонарь на плече
+    ctx.fillStyle = '#262b29';
+    ctx.beginPath();
+    ctx.roundRect(-2, torsoH - 3, 11, 6, 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff0a6';
+    ctx.fillRect(8, torsoH - 2, 2.5, 4);
 
     ctx.strokeStyle = '#1f2422';
     ctx.lineWidth = 1.6;
@@ -1893,16 +1939,15 @@ function update() {
         if (f.x > WORLD_WIDTH) f.x = 0;
     });
 
-    fallingLeaves.forEach(lf => {
+    for (let i = fallingLeaves.length - 1; i >= 0; i--) {
+        const lf = fallingLeaves[i];
         lf.y += lf.fallSpeed;
         lf.x += Math.sin(worldTime * 0.025 + lf.swayPhase) * 0.65 - 0.25;
-        if (lf.y > GROUND_Y) {
-            lf.y = -10;
-            lf.x = Math.random() * WORLD_WIDTH;
+        if (lf.y >= GROUND_Y) {
+            fallingLeaves.splice(i, 1);
+            spawnLeafFromCrown();
         }
-        if (lf.x < 0) lf.x = WORLD_WIDTH;
-        if (lf.x > WORLD_WIDTH) lf.x = 0;
-    });
+    }
 
     drizzleDrops.forEach(d => {
         d.y += d.speed;
