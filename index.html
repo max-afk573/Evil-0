@@ -422,7 +422,7 @@
         <div class="re-middle-area">
             <div class="re-notes-panel" id="re-notes-panel">
                 <div style="color:#93c5fd; font-weight:bold; margin-bottom:8px;">ЗАПИСКА ИЗ САРАЯ</div>
-                <p>Ты очнулся в старом сарае на окраине тёмного леса. Открой дверь [E], выйди за порог, держись тропы мимо сундука и перейди реку по старому мосту. В сумке — пистолет (12+1 в патроннике) и коробка патронов 9мм.</p>
+                <p>Ты очнулся в старом сарае на окраине тёмного леса. Открой дверь [E] (или разбей доски выстрелами), выйди за порог, держись тропы мимо сундука и перейди реку по старому мосту. В сумке — пистолет (12+1 в патроннике) и коробка патронов 9мм.</p>
             </div>
 
             <div class="re-command-menu" id="re-command-menu">
@@ -662,6 +662,18 @@ function playGunSound(type) {
         gain.connect(audioCtx.destination);
         osc.start(now);
         osc.stop(now + 0.07);
+    } else if (type === 'woodBreak') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(195 * pitchJitter, now);
+        osc.frequency.exponentialRampToValueAtTime(46, now + 0.24);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
     }
 }
 
@@ -671,7 +683,7 @@ const GROUND_Y = 455;
 const WATER_SURFACE_Y = 478;
 const GRAVITY = 0.65;
 
-// Зона сарая на месте спавна Итана + дверь
+// Зона сарая на месте спавна Итана + дверь с порчей от выстрелов
 const shed = {
     x: 92,
     width: 274,
@@ -680,20 +692,32 @@ const shed = {
     doorStartX: 286,
     doorEndX: 350,
     doorOpen: false,
-    doorOpenAmount: 0 // 0 = закрыта, 1 = открыта наружу
+    doorOpenAmount: 0, // 0 = закрыта, 1 = открыта наружу
+    doorHp: 6,
+    doorMaxHp: 6,
+    doorBroken: false
 };
 
-function getDoorRect() {
-    const width = shed.doorEndX - shed.doorStartX;
-    const height = GROUND_Y - (shed.eaveY + 22);
-    const y = shed.eaveY + 22;
-    // Когда дверь закрыта, она перекрывает проём (x: 286..350); при открытии поворачивается от правого косяка
-    const closedWidth = Math.max(12, width * (1 - shed.doorOpenAmount * 0.82));
+function getDoorGeometry(sx) {
+    const doorLeftX = sx + (shed.doorStartX - shed.x);
+    const doorRightX = sx + (shed.doorEndX - shed.x);
+    const doorTopY = shed.eaveY + 22;
+    const doorHeight = GROUND_Y - 5 - doorTopY;
+    const fullDoorWidth = doorRightX - doorLeftX;
+
+    // Полотно навешено на петлях у правого косяка и при открытии поворачивается наружу
+    const swingAngle = shed.doorOpenAmount * (Math.PI * 0.44);
+    const leafSpan = Math.max(8, fullDoorWidth * Math.cos(swingAngle));
+    const leafX = doorRightX - leafSpan;
+
     return {
-        x: shed.doorEndX - closedWidth,
-        y: y,
-        width: closedWidth,
-        height: height
+        doorLeftX,
+        doorRightX,
+        doorTopY,
+        doorHeight,
+        fullDoorWidth,
+        leafX,
+        leafSpan
     };
 }
 
@@ -716,12 +740,13 @@ let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
 
-// Гильзы, магазин, искры, дым и следы попаданий пуль в сарае/двери
+// Гильзы, магазин, искры, дым, щепа и следы попаданий пуль
 const casings = [];
 let droppedMag = null;
 const sparks = [];
 const smokePuffs = [];
-const bulletImpacts = []; // { target: 'leftWall' | 'door' | 'rightPost' | 'floor', relX, y, hits }
+const splinters = [];
+const bulletImpacts = []; // { target: 'door' | 'floor', relX, y, hits }
 
 // Река и деревянный мост в лесу
 const river = {
@@ -1218,10 +1243,14 @@ function addItemToInventory(itemObj) {
 function getNearDoor() {
     const pCenter = player.x + player.width / 2;
     const doorCenter = (shed.doorStartX + shed.doorEndX) / 2;
-    return Math.abs(pCenter - doorCenter) <= 62;
+    return Math.abs(pCenter - doorCenter) <= 64;
 }
 
 function toggleShedDoor() {
+    if (shed.doorBroken) {
+        showFeedback('Дверь выбита — проход свободен', 45);
+        return;
+    }
     shed.doorOpen = !shed.doorOpen;
     playGunSound('door');
     showFeedback(shed.doorOpen ? 'Дверь открыта' : 'Дверь закрыта', 42);
@@ -1247,27 +1276,44 @@ function triggerContextualAction() {
     }
 }
 
-function spawnImpactEffect(x, y, dirSign, targetType, relX) {
+function spawnWoodSplinters(x, y, dirSign, count = 7) {
+    for (let i = 0; i < count; i++) {
+        splinters.push({
+            x: x,
+            y: y + (Math.random() - 0.5) * 6,
+            vx: -dirSign * (1.2 + Math.random() * 3.6) + (Math.random() - 0.5) * 1.8,
+            vy: -1.6 - Math.random() * 3.8,
+            angle: Math.random() * Math.PI,
+            vAngle: (Math.random() - 0.5) * 0.35,
+            len: 5 + Math.random() * 6,
+            color: Math.random() < 0.5 ? '#5c3f29' : '#3d2818',
+            life: 36 + Math.floor(Math.random() * 18)
+        });
+    }
+}
+
+function spawnImpactEffect(x, y, dirSign, targetType, relX, isHeavyDamage = false) {
     bulletImpacts.push({
         target: targetType,
         relX: relX,
         y: y,
         hits: 1
     });
-    if (bulletImpacts.length > 48) {
+    if (bulletImpacts.length > 60) {
         bulletImpacts.shift();
     }
 
-    playGunSound('woodHit');
+    playGunSound(isHeavyDamage ? 'woodBreak' : 'woodHit');
+    spawnWoodSplinters(x, y, dirSign, isHeavyDamage ? 14 : 6);
 
-    for (let s = 0; s < 6; s++) {
+    for (let s = 0; s < 5; s++) {
         sparks.push({
             x: x,
             y: y,
-            vx: -dirSign * (1.2 + Math.random() * 3.8),
-            vy: -1.2 - Math.random() * 3.2,
-            life: 8 + Math.floor(Math.random() * 7),
-            maxLife: 15
+            vx: -dirSign * (1.1 + Math.random() * 3.2),
+            vy: -1.1 - Math.random() * 2.8,
+            life: 7 + Math.floor(Math.random() * 6),
+            maxLife: 13
         });
     }
 
@@ -1275,12 +1321,29 @@ function spawnImpactEffect(x, y, dirSign, targetType, relX) {
         smokePuffs.push({
             x: x - dirSign * (k * 2),
             y: y + (Math.random() - 0.5) * 3,
-            vx: -dirSign * (0.4 + Math.random() * 0.8),
-            vy: -0.4 - Math.random() * 0.5,
-            r: 2.5 + Math.random() * 2.5,
-            life: 16 + Math.floor(Math.random() * 8),
-            maxLife: 24
+            vx: -dirSign * (0.35 + Math.random() * 0.7),
+            vy: -0.35 - Math.random() * 0.5,
+            r: 2.2 + Math.random() * 2.2,
+            life: 14 + Math.floor(Math.random() * 7),
+            maxLife: 21
         });
+    }
+}
+
+function damageShedDoor(impactX, impactY, dirSign) {
+    if (shed.doorBroken || shed.doorOpen) return;
+
+    shed.doorHp = Math.max(0, shed.doorHp - 1);
+    const relY = Math.max(0, Math.min(GROUND_Y - 5 - (shed.eaveY + 22), impactY - (shed.eaveY + 22)));
+
+    if (shed.doorHp === 0) {
+        shed.doorBroken = true;
+        shed.doorOpen = true;
+        spawnImpactEffect(impactX, impactY, dirSign, 'door', relY, true);
+        showFeedback('Доски двери разлетелись — проход открыт!', 75);
+    } else {
+        spawnImpactEffect(impactX, impactY, dirSign, 'door', relY, false);
+        showFeedback(`Доски повреждены (${shed.doorHp}/${shed.doorMaxHp})`, 42);
     }
 }
 
@@ -1288,40 +1351,27 @@ function checkBulletCollision(b) {
     const dirSign = b.vx >= 0 ? 1 : -1;
     const hitX = dirSign > 0 ? b.x + 4 : b.x - 4;
     const hitY = b.y;
+    const doorTopY = shed.eaveY + 22;
+    const doorBotY = GROUND_Y - 5;
 
-    // Левая стена сарая (не даём стрелять наружу влево из сарая)
-    const leftWallX = shed.x + 4;
-    if (dirSign < 0 && hitX <= leftWallX && hitY >= shed.eaveY && hitY <= GROUND_Y) {
-        spawnImpactEffect(leftWallX, hitY, dirSign, 'leftWall', hitY - shed.eaveY);
-        return true;
-    }
-
-    // Дверь / проём сарая
-    const doorRect = getDoorRect();
-    if (!shed.doorOpen) {
-        if (hitX >= doorRect.x && hitX <= doorRect.x + doorRect.width && hitY >= doorRect.y && hitY <= doorRect.y + doorRect.height) {
-            const impactX = dirSign > 0 ? doorRect.x : doorRect.x + doorRect.width;
-            spawnImpactEffect(impactX, hitY, dirSign, 'door', hitY - doorRect.y);
-            return true;
-        }
-    } else {
-        // При открытой двери пуля не должна улетать сквозь сам дверной проём в лес
-        if (hitX >= shed.doorStartX && hitX <= shed.doorEndX && hitY >= doorRect.y && hitY <= doorRect.y + doorRect.height) {
-            spawnImpactEffect(hitX, hitY, dirSign, 'door', hitY - doorRect.y);
+    // Закрытая и не выбитая дверь задерживает пулю и портится от попаданий
+    if (!shed.doorOpen && !shed.doorBroken) {
+        if (hitX >= shed.doorStartX && hitX <= shed.doorEndX && hitY >= doorTopY && hitY <= doorBotY) {
+            const impactX = dirSign > 0 ? shed.doorStartX : shed.doorEndX;
+            damageShedDoor(impactX, hitY, dirSign);
             return true;
         }
     }
 
-    // Правая стойка сарая
-    const rightPostX = shed.x + shed.width - 4;
-    if (dirSign > 0 && hitX >= rightPostX && hitX <= shed.x + shed.width + 6 && hitY >= shed.eaveY && hitY <= GROUND_Y) {
-        spawnImpactEffect(rightPostX, hitY, dirSign, 'rightPost', hitY - shed.eaveY);
+    // Деревянный пол сарая останавливает пулю при стрельбе вниз
+    if (hitX >= shed.x && hitX <= shed.x + shed.width && hitY >= GROUND_Y - 5 && hitY <= GROUND_Y + 8) {
+        spawnImpactEffect(hitX, GROUND_Y - 5, dirSign, 'floor', hitX - shed.x, false);
         return true;
     }
 
-    // Пол сарая при выстреле вниз
-    if (hitX >= shed.x && hitX <= shed.x + shed.width && hitY >= GROUND_Y - 5) {
-        spawnImpactEffect(hitX, GROUND_Y - 5, dirSign, 'floor', hitX - shed.x);
+    // Граница выхода за пределы мира/ограничителя при выстреле в землю в лесу
+    if (hitY >= GROUND_Y && (hitX < river.startX || hitX > river.endX)) {
+        spawnImpactEffect(hitX, GROUND_Y, dirSign, 'floor', hitX - shed.x, false);
         return true;
     }
 
@@ -1357,7 +1407,6 @@ function shootPistol() {
     const muzzleX = player.x + (player.dir === 1 ? player.width + 20 : -20);
     const muzzleY = player.y + 39;
 
-    // Если дуло упирается прямо в стену или закрытую дверь — попадание фиксируется сразу
     const preBullet = { x: muzzleX, y: muzzleY, vx: player.dir * 22.5, life: 52 };
     if (!checkBulletCollision(preBullet)) {
         bullets.push(preBullet);
@@ -1831,58 +1880,70 @@ function drawShedBack() {
     ctx.fillStyle = '#2a2f2d';
     ctx.fillRect(lampX - 6, lampY - 2, 12, 3);
 
-    // Дверной проём и открывающаяся дверь справа
-    const doorLeftX = sx + (shed.doorStartX - shed.x);
-    const doorRightX = sx + (shed.doorEndX - shed.x);
-    const doorTopY = eaveY + 22;
-    const doorHeight = GROUND_Y - 5 - doorTopY;
-    const fullDoorWidth = doorRightX - doorLeftX;
+    // Дверной проём, коробка и дверь на петлях у правого косяка
+    const dg = getDoorGeometry(sx);
 
-    // Тёмный проём за дверью при открытии
-    ctx.fillStyle = '#0e1612';
-    ctx.fillRect(doorLeftX, doorTopY, fullDoorWidth, doorHeight);
+    // Тёмный проём за дверью
+    ctx.fillStyle = '#0d1410';
+    ctx.fillRect(dg.doorLeftX, dg.doorTopY, dg.fullDoorWidth, dg.doorHeight);
 
     // Коробка двери
     ctx.fillStyle = '#4a3221';
-    ctx.fillRect(doorLeftX - 5, doorTopY - 4, 6, doorHeight + 4);
-    ctx.fillRect(doorRightX - 1, doorTopY - 4, 6, doorHeight + 4);
-    ctx.fillRect(doorLeftX - 5, doorTopY - 4, fullDoorWidth + 10, 5);
+    ctx.fillRect(dg.doorLeftX - 5, dg.doorTopY - 4, 6, dg.doorHeight + 4);
+    ctx.fillRect(dg.doorRightX - 1, dg.doorTopY - 4, 6, dg.doorHeight + 4);
+    ctx.fillRect(dg.doorLeftX - 5, dg.doorTopY - 4, dg.fullDoorWidth + 10, 5);
 
-    // Полотно двери (поворачивается от правого косяка при открытии)
-    const closedWidth = Math.max(12, fullDoorWidth * (1 - shed.doorOpenAmount * 0.82));
-    const leafX = doorRightX - closedWidth;
+    // Полотно двери с поворотом от правого косяка (если дверь не выбита)
+    if (!shed.doorBroken) {
+        ctx.fillStyle = '#573c28';
+        ctx.fillRect(dg.leafX, dg.doorTopY, dg.leafSpan, dg.doorHeight);
+        ctx.strokeStyle = '#24170e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(dg.leafX, dg.doorTopY, dg.leafSpan, dg.doorHeight);
 
-    ctx.fillStyle = '#573c28';
-    ctx.fillRect(leafX, doorTopY, closedWidth, doorHeight);
-    ctx.strokeStyle = '#24170e';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(leafX, doorTopY, closedWidth, doorHeight);
+        if (dg.leafSpan > 22) {
+            ctx.fillStyle = '#442e1e';
+            ctx.fillRect(dg.leafX + 6, dg.doorTopY + 10, dg.leafSpan - 12, dg.doorHeight * 0.36);
+            ctx.fillRect(dg.leafX + 6, dg.doorTopY + dg.doorHeight * 0.52, dg.leafSpan - 12, dg.doorHeight * 0.36);
+        }
 
-    // Филёнки и ручка на двери
-    if (closedWidth > 22) {
-        ctx.fillStyle = '#442e1e';
-        ctx.fillRect(leafX + 6, doorTopY + 10, closedWidth - 12, doorHeight * 0.36);
-        ctx.fillRect(leafX + 6, doorTopY + doorHeight * 0.52, closedWidth - 12, doorHeight * 0.36);
+        // Дверная ручка
+        ctx.fillStyle = '#b89758';
+        ctx.fillRect(dg.leafX + 4, dg.doorTopY + dg.doorHeight * 0.52, 4, 9);
+
+        // Трещины и порча досок по мере получения урона
+        const damageRatio = 1 - (shed.doorHp / shed.doorMaxHp);
+        if (damageRatio > 0) {
+            ctx.strokeStyle = '#180f09';
+            ctx.lineWidth = 1.6;
+            const crackCount = Math.min(5, Math.ceil(damageRatio * 5));
+            for (let c = 0; c < crackCount; c++) {
+                const cy = dg.doorTopY + 26 + c * 28;
+                ctx.beginPath();
+                ctx.moveTo(dg.leafX + 2, cy);
+                ctx.lineTo(dg.leafX + dg.leafSpan * 0.45, cy + 5);
+                ctx.lineTo(dg.leafX + dg.leafSpan * 0.85, cy + 1);
+                ctx.stroke();
+            }
+        }
+
+        // Следы попаданий пуль на двери
+        bulletImpacts.forEach(imp => {
+            if (imp.target === 'door') {
+                drawImpactMark(dg.leafX + dg.leafSpan * 0.5, dg.doorTopY + imp.relX, imp.hits);
+            }
+        });
+    } else {
+        // Остатки разбитых досок у косяков
+        ctx.fillStyle = '#473020';
+        ctx.fillRect(dg.doorLeftX, dg.doorTopY + dg.doorHeight - 18, 12, 18);
+        ctx.fillRect(dg.doorRightX - 10, dg.doorTopY + dg.doorHeight - 24, 10, 24);
     }
-    ctx.fillStyle = '#b89758';
-    ctx.fillRect(leafX + 5, doorTopY + doorHeight * 0.52, 4, 9);
 
     // Петли у правого косяка
     ctx.fillStyle = '#2c302e';
-    ctx.fillRect(doorRightX - 2, doorTopY + 14, 4, 6);
-    ctx.fillRect(doorRightX - 2, doorTopY + doorHeight - 24, 4, 6);
-
-    // Следы попаданий пуль по стенам и двери
-    bulletImpacts.forEach(imp => {
-        if (imp.target === 'leftWall') {
-            drawImpactMark(sx + 5, shed.eaveY + imp.relX, imp.hits);
-        } else if (imp.target === 'door') {
-            const markX = shed.doorOpen ? (doorLeftX + fullDoorWidth * 0.5) : (leafX + closedWidth * 0.5);
-            drawImpactMark(markX, doorTopY + imp.relX, imp.hits);
-        } else if (imp.target === 'rightPost') {
-            drawImpactMark(sx + shed.width - 5, shed.eaveY + imp.relX, imp.hits);
-        }
-    });
+    ctx.fillRect(dg.doorRightX - 2, dg.doorTopY + 14, 4, 6);
+    ctx.fillRect(dg.doorRightX - 2, dg.doorTopY + dg.doorHeight - 24, 4, 6);
 
     // Сплошной деревянный пол сарая с лагами и досками (персонаж не стоит на траве)
     ctx.fillStyle = '#19100a';
@@ -1900,7 +1961,7 @@ function drawShedBack() {
 
     // Порог у двери
     ctx.fillStyle = '#78553b';
-    ctx.fillRect(doorLeftX - 5, GROUND_Y - 7, fullDoorWidth + 10, 3);
+    ctx.fillRect(dg.doorLeftX - 5, GROUND_Y - 7, dg.fullDoorWidth + 10, 3);
 
     bulletImpacts.forEach(imp => {
         if (imp.target === 'floor') {
@@ -1968,6 +2029,19 @@ function drawImpactMark(x, y, hits) {
     ctx.moveTo(x - r - 1.5, y - 1);
     ctx.lineTo(x + r + 1.5, y + 1);
     ctx.stroke();
+}
+
+function drawSplinters() {
+    splinters.forEach(sp => {
+        const sx = sp.x - cameraX;
+        if (sx < -30 || sx > canvas.width + 30) return;
+        ctx.save();
+        ctx.translate(sx, sp.y);
+        ctx.rotate(sp.angle);
+        ctx.fillStyle = sp.color;
+        ctx.fillRect(-sp.len / 2, -1.5, sp.len, 3);
+        ctx.restore();
+    });
 }
 
 function drawFireflies() {
@@ -3094,6 +3168,22 @@ function update() {
         if (p.life <= 0) smokePuffs.splice(i, 1);
     }
 
+    for (let i = splinters.length - 1; i >= 0; i--) {
+        const sp = splinters[i];
+        sp.vy += 0.25;
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.angle += sp.vAngle;
+        sp.life--;
+        const floorY = getSupportYAt(sp.x - 2, 4);
+        if (sp.y >= floorY - 1) {
+            sp.y = floorY - 1;
+            sp.vy = -sp.vy * 0.3;
+            sp.vx *= 0.65;
+        }
+        if (sp.life <= 0) splinters.splice(i, 1);
+    }
+
     for (let i = casings.length - 1; i >= 0; i--) {
         const c = casings[i];
         c.vy += 0.26;
@@ -3102,13 +3192,9 @@ function update() {
         c.angle += c.vAngle;
         c.life--;
 
-        if (!shed.doorOpen && c.x >= shed.doorStartX && c.x <= shed.doorEndX && c.y >= shed.eaveY + 22) {
+        if (!shed.doorOpen && !shed.doorBroken && c.x >= shed.doorStartX && c.x <= shed.doorEndX && c.y >= shed.eaveY + 22) {
             c.x = c.vx > 0 ? shed.doorStartX - 2 : shed.doorEndX + 2;
             c.vx *= -0.35;
-        }
-        if (c.x <= shed.x + 6 && c.y >= shed.eaveY) {
-            c.x = shed.x + 8;
-            c.vx = Math.abs(c.vx) * 0.35;
         }
 
         const floorY = getSupportYAt(c.x - 2, 4);
@@ -3135,13 +3221,9 @@ function update() {
         droppedMag.angle += droppedMag.vAngle;
         droppedMag.life--;
 
-        if (!shed.doorOpen && droppedMag.x >= shed.doorStartX && droppedMag.x <= shed.doorEndX && droppedMag.y >= shed.eaveY + 22) {
+        if (!shed.doorOpen && !shed.doorBroken && droppedMag.x >= shed.doorStartX && droppedMag.x <= shed.doorEndX && droppedMag.y >= shed.eaveY + 22) {
             droppedMag.x = droppedMag.vx > 0 ? shed.doorStartX - 3 : shed.doorEndX + 3;
             droppedMag.vx *= -0.3;
-        }
-        if (droppedMag.x <= shed.x + 6 && droppedMag.y >= shed.eaveY) {
-            droppedMag.x = shed.x + 9;
-            droppedMag.vx = Math.abs(droppedMag.vx) * 0.3;
         }
 
         const floorY = getSupportYAt(droppedMag.x - 3, 6);
@@ -3214,12 +3296,11 @@ function update() {
         player.onGround = false;
     }
 
-    // Левая стена сарая ограничивает Итана слева
-    const leftBound = shed.x + 8;
-    if (player.x < leftBound) player.x = leftBound;
+    // Левый край игрового пространства
+    if (player.x < shed.x + 8) player.x = shed.x + 8;
 
-    // Если дверь закрыта, она блокирует выход из сарая наружу
-    if (!shed.doorOpen && (player.y + player.height) > shed.eaveY + 24) {
+    // Если дверь закрыта и не выбита, она не даёт выйти за пределы сарая
+    if (!shed.doorOpen && !shed.doorBroken && (player.y + player.height) > shed.eaveY + 24) {
         const maxInsideX = shed.doorStartX - player.width - 2;
         if (player.x > maxInsideX) {
             player.x = maxInsideX;
@@ -3251,7 +3332,11 @@ function update() {
         promptEl.textContent = actionFeedbackText;
     } else if (getNearDoor()) {
         promptEl.style.display = 'block';
-        promptEl.textContent = shed.doorOpen ? '[E] Закрыть дверь' : '[E] Открыть дверь';
+        if (shed.doorBroken) {
+            promptEl.textContent = 'Проход разбит — можно выходить';
+        } else {
+            promptEl.textContent = shed.doorOpen ? '[E] Закрыть дверь' : `[E] Открыть дверь (${shed.doorHp}/${shed.doorMaxHp})`;
+        }
     } else if (distToChest <= 75 && !chest.opened && chest.hasMug) {
         promptEl.style.display = 'block';
         promptEl.textContent = '[E] Открыть сундук и взять кружку';
@@ -3299,6 +3384,7 @@ function render() {
 
     drawCasingsAndDroppedMag();
     drawEthanHD();
+    drawSplinters();
     drawSmokeAndSparks();
     drawBullets();
     drawFallingLeaves();
@@ -3330,6 +3416,7 @@ gameLoop();
 </script>
 </body>
 </html>
+
 
 
 
