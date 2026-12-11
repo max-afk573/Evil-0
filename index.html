@@ -514,11 +514,11 @@ for (let i = 0; i < 48; i++) {
 }
 
 const waterfallMist = [];
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 6; i++) {
     waterfallMist.push({
-        offsetX: (Math.random() - 0.5) * 14,
+        offsetX: (Math.random() - 0.5) * 12,
         phase: Math.random() * Math.PI * 2,
-        r: 1.8 + Math.random() * 2
+        r: 1.8 + Math.random() * 1.8
     });
 }
 
@@ -1382,17 +1382,24 @@ function drawRiverAndBridgeBack() {
     const bridgeBounce = playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0;
 
     if (rEnd > -80 && rStart < canvas.width + 80) {
-        // Меньше = подальше: компактный и узкий водопад по центру реки
-        const wfW = 14;
+        // Компактный, но хорошо различимый далёкий водопад по центру реки
+        const wfW = 18;
         const wfX = rStart + rWidth * 0.5 - wfW / 2;
-        const wfTop = GROUND_Y - 22;
+        const wfTop = GROUND_Y - 30;
+        const wfBottom = WATER_SURFACE_Y + 4;
 
-        ctx.fillStyle = '#225263';
-        ctx.fillRect(wfX, wfTop, wfW, WATER_SURFACE_Y - wfTop + 2);
-        ctx.fillStyle = 'rgba(210, 240, 245, 0.28)';
-        for (let s = 0; s < 3; s++) {
-            const sy = wfTop + 2 + ((worldTime * 2 + s * 8) % (WATER_SURFACE_Y - wfTop));
-            ctx.fillRect(wfX + 2 + s * 4, sy, 1.5, 6);
+        const wfGrad = ctx.createLinearGradient(0, wfTop, 0, wfBottom);
+        wfGrad.addColorStop(0, '#3a7a8f');
+        wfGrad.addColorStop(0.55, '#25586b');
+        wfGrad.addColorStop(1, '#183c4b');
+        ctx.fillStyle = wfGrad;
+        ctx.fillRect(wfX, wfTop, wfW, wfBottom - wfTop);
+
+        ctx.fillStyle = 'rgba(220, 246, 250, 0.42)';
+        ctx.fillRect(wfX - 1, wfTop, wfW + 2, 3);
+        for (let s = 0; s < 4; s++) {
+            const sy = wfTop + 2 + ((worldTime * 2.2 + s * 7) % (wfBottom - wfTop - 2));
+            ctx.fillRect(wfX + 2 + s * 4, sy, 1.5, 7);
         }
 
         const waterGrad = ctx.createLinearGradient(0, WATER_SURFACE_Y, 0, canvas.height);
@@ -1404,8 +1411,8 @@ function drawRiverAndBridgeBack() {
 
         waterfallMist.forEach(m => {
             const mx = wfX + wfW / 2 + m.offsetX + Math.sin(worldTime * 0.04 + m.phase) * 2;
-            const my = WATER_SURFACE_Y + 1 + Math.cos(worldTime * 0.05 + m.phase) * 1;
-            ctx.fillStyle = 'rgba(205, 235, 242, 0.14)';
+            const my = wfBottom + Math.cos(worldTime * 0.05 + m.phase) * 1.2;
+            ctx.fillStyle = 'rgba(215, 242, 248, 0.24)';
             drawCircle(mx, my, m.r);
         });
 
