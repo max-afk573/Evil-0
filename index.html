@@ -39,22 +39,44 @@
         }
         #hud {
             position: absolute;
-            top: 12px;
-            left: 16px;
-            right: 16px;
+            top: 10px;
+            left: 14px;
+            right: 14px;
             display: flex;
             justify-content: space-between;
-            pointer-events: none;
-            font-size: 14px;
+            align-items: center;
+            z-index: 12;
+            font-size: 13px;
             text-shadow: 1px 1px 2px #000;
-            opacity: 0.9;
+        }
+        .hud-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        #bag-btn {
+            background: linear-gradient(180deg, #4b5563, #272d36);
+            border: 2px solid #8b9bb4;
+            color: #f3f6fa;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 3px;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+            letter-spacing: 0.5px;
+        }
+        #bag-btn:hover, #bag-btn.active {
+            background: linear-gradient(180deg, #64748b, #334155);
+            border-color: #e2e8f0;
         }
         #prompt {
             position: absolute;
             top: 44px;
             left: 50%;
             transform: translateX(-50%);
-            background: rgba(12, 19, 15, 0.88);
+            background: rgba(12, 19, 15, 0.9);
             border: 1px solid #4c6959;
             padding: 5px 12px;
             border-radius: 6px;
@@ -63,66 +85,223 @@
             display: none;
             pointer-events: none;
             white-space: nowrap;
-        }
-        /* Инвентарь из 6 кубиков */
-        #inventory-bar {
-            position: absolute;
-            bottom: 14px;
-            left: 50%;
-            transform: translateX(-50%);
-            display: flex;
-            gap: 8px;
-            z-index: 10;
-        }
-        .inv-cube {
-            position: relative;
-            width: 52px;
-            height: 52px;
-            background: linear-gradient(145deg, #1b2420, #0f1512);
-            border: 2px solid #35473e;
-            border-radius: 6px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.08), 0 4px 10px rgba(0, 0, 0, 0.7);
-            transition: transform 0.1s ease, border-color 0.1s ease;
-        }
-        .inv-cube.active {
-            border-color: #9ec4ae;
-            transform: translateY(-3px);
-            box-shadow: 0 0 12px rgba(158, 196, 174, 0.35);
-        }
-        .inv-slot-num {
-            position: absolute;
-            top: 2px;
-            left: 5px;
-            font-size: 10px;
-            color: #7c9186;
-        }
-        .inv-label {
-            position: absolute;
-            bottom: -16px;
-            font-size: 10px;
-            color: #a9bdb2;
-            white-space: nowrap;
-            pointer-events: none;
-            text-shadow: 1px 1px 2px #000;
+            z-index: 11;
         }
         #controls-hint {
             position: absolute;
-            top: 38px;
-            left: 16px;
+            bottom: 10px;
+            left: 14px;
             font-size: 11px;
-            color: #7d9186;
+            color: #8da397;
             pointer-events: none;
             text-shadow: 1px 1px 2px #000;
+            z-index: 10;
         }
+
+        /* Оверлей сумки в стиле RE2 */
+        #re-inventory-modal {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: rgba(8, 11, 24, 0.92);
+            z-index: 30;
+            padding: 18px 22px;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        #re-inventory-modal.open {
+            display: flex;
+        }
+        .re-top-bar {
+            display: flex;
+            align-items: stretch;
+            gap: 10px;
+            height: 76px;
+        }
+        .re-portrait {
+            width: 72px;
+            background: #1a2238;
+            border: 2px solid #7d8ba1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: #cbd5e1;
+            font-weight: bold;
+        }
+        .re-condition-box {
+            width: 195px;
+            background: #0d1624;
+            border: 2px solid #7d8ba1;
+            padding: 6px 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            background-image: repeating-linear-gradient(
+                to bottom,
+                rgba(34, 197, 94, 0.08) 0px,
+                rgba(34, 197, 94, 0.08) 2px,
+                transparent 2px,
+                transparent 6px
+            );
+        }
+        .re-condition-status {
+            color: #4ade80;
+            font-size: 18px;
+            font-weight: bold;
+            text-align: right;
+        }
+        .re-condition-label {
+            font-size: 11px;
+            color: #94a3b8;
+            letter-spacing: 1px;
+        }
+        .re-tabs {
+            flex: 1;
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            padding-top: 2px;
+        }
+        .re-tab {
+            background: #273043;
+            border: 2px solid #64748b;
+            color: #cbd5e1;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 6px 14px;
+            cursor: pointer;
+        }
+        .re-tab.active {
+            background: #1d4ed8;
+            border-color: #93c5fd;
+            color: #ffffff;
+        }
+        .re-tab.close-tab {
+            margin-left: auto;
+            background: #3b1d24;
+            border-color: #9f1239;
+            color: #fecdd3;
+        }
+
+        .re-middle-area {
+            flex: 1;
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 14px;
+            padding: 10px 0;
+        }
+        .re-command-menu {
+            display: none;
+            flex-direction: column;
+            background: #161e31;
+            border: 2px solid #8b9bb4;
+            min-width: 132px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.85);
+        }
+        .re-command-menu.open {
+            display: flex;
+        }
+        .re-cmd-title {
+            background: #2b364d;
+            color: #cbd5e1;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 4px 8px;
+            border-bottom: 1px solid #64748b;
+        }
+        .re-cmd-btn {
+            background: transparent;
+            border: none;
+            color: #e2e8f0;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+            text-align: left;
+            padding: 7px 10px;
+            cursor: pointer;
+        }
+        .re-cmd-btn:hover {
+            background: #1e3a8a;
+            color: #ffffff;
+        }
+
+        .re-grid-frame {
+            background: #2b3240;
+            border: 3px solid #8b9bb4;
+            padding: 8px;
+            display: grid;
+            grid-template-columns: repeat(2, 86px);
+            grid-template-rows: repeat(3, 76px);
+            gap: 6px;
+            box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.8);
+        }
+        .re-slot {
+            position: relative;
+            background: #0b1438;
+            border: 2px solid #475569;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .re-slot.selected {
+            border: 2px solid #ef4444;
+            box-shadow: inset 0 0 10px rgba(239, 68, 68, 0.45);
+        }
+        .re-slot-equipped {
+            position: absolute;
+            top: 3px;
+            left: 4px;
+            background: #dc2626;
+            color: #ffffff;
+            font-size: 9px;
+            font-weight: bold;
+            padding: 1px 4px;
+            border-radius: 2px;
+        }
+        .re-slot-name {
+            font-size: 10px;
+            color: #93c5fd;
+            margin-top: 2px;
+        }
+
+        .re-notes-panel {
+            display: none;
+            flex: 1;
+            max-width: 520px;
+            height: 244px;
+            background: #0d1629;
+            border: 2px solid #7d8ba1;
+            padding: 14px;
+            color: #dbeafe;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .re-notes-panel.open {
+            display: block;
+        }
+
+        .re-desc-box {
+            height: 68px;
+            background: #0b1021;
+            border: 2px solid #7d8ba1;
+            padding: 10px 14px;
+            color: #e2e8f0;
+            font-size: 13px;
+            line-height: 1.4;
+            display: flex;
+            align-items: center;
+        }
+
         /* Сенсорные кнопки для планшета/телефона */
         .touch-group {
             display: none;
             position: absolute;
-            bottom: 78px;
+            bottom: 14px;
             gap: 10px;
             z-index: 10;
         }
@@ -161,10 +340,6 @@
             #controls-hint {
                 display: none;
             }
-            .inv-cube {
-                width: 48px;
-                height: 48px;
-            }
         }
     </style>
 </head>
@@ -172,16 +347,57 @@
 
 <div id="game-wrapper">
     <canvas id="gameCanvas" width="960" height="540"></canvas>
+
     <div id="hud">
         <span>EVIL: ZERO // DARK FOREST</span>
-        <span id="equipped-text">РУКА: ПИСТОЛЕТ</span>
-        <span id="coords">POS: 0m</span>
+        <div class="hud-right">
+            <span id="equipped-text">РУКА: ПИСТОЛЕТ</span>
+            <span id="coords">POS: 0m</span>
+            <button id="bag-btn" type="button">СУМКА</button>
+        </div>
     </div>
-    <div id="controls-hint">A/D или Стрелки — идти | W/Space — прыжок | 1-6 — слоты | E — сундук | F — выстрел</div>
+
+    <div id="controls-hint">A/D — идти | W/Space — прыжок | E — сундук | F — выстрел | I — сумка</div>
     <div id="prompt"></div>
 
-    <!-- Инвентарь из 6 кубиков -->
-    <div id="inventory-bar"></div>
+    <!-- Инвентарь в стиле Resident Evil 2 -->
+    <div id="re-inventory-modal">
+        <div class="re-top-bar">
+            <div class="re-portrait">
+                <span>ETHAN</span>
+                <span style="font-size:9px; color:#94a3b8; margin-top:4px;">EVIL: ZERO</span>
+            </div>
+            <div class="re-condition-box">
+                <span class="re-condition-label">CONDITION</span>
+                <span class="re-condition-status">FINE</span>
+            </div>
+            <div class="re-tabs">
+                <button class="re-tab active" id="tab-item" type="button">ITEM</button>
+                <button class="re-tab" id="tab-file" type="button">FILE</button>
+                <button class="re-tab close-tab" id="tab-close" type="button">CLOSE</button>
+            </div>
+        </div>
+
+        <div class="re-middle-area">
+            <div class="re-notes-panel" id="re-notes-panel">
+                <div style="color:#93c5fd; font-weight:bold; margin-bottom:8px;">ЗАПИСКА ИЗ ЛЕСА</div>
+                <p>Тропа уходит вглубь тёмного леса. В старом сундуке неподалёку может лежать что-то полезное, а пистолет в сумке лучше держать наготове.</p>
+            </div>
+
+            <div class="re-command-menu" id="re-command-menu">
+                <div class="re-cmd-title">COMMAND</div>
+                <button class="re-cmd-btn" id="cmd-equip" type="button">EQUIP</button>
+                <button class="re-cmd-btn" id="cmd-unequip" type="button">UNEQUIP</button>
+                <button class="re-cmd-btn" id="cmd-check" type="button">CHECK</button>
+            </div>
+
+            <div class="re-grid-frame" id="re-grid-frame"></div>
+        </div>
+
+        <div class="re-desc-box" id="re-desc-box">
+            Выберите предмет в слоте сумки, чтобы открыть команды EQUIP или CHECK.
+        </div>
+    </div>
 
     <!-- Сенсорные кнопки для планшета/телефона -->
     <div class="touch-group" id="touch-left-group">
@@ -201,24 +417,40 @@ const ctx = canvas.getContext('2d');
 const coordsDisplay = document.getElementById('coords');
 const equippedDisplay = document.getElementById('equipped-text');
 const promptEl = document.getElementById('prompt');
-const inventoryBar = document.getElementById('inventory-bar');
+
+const bagBtn = document.getElementById('bag-btn');
+const modalEl = document.getElementById('re-inventory-modal');
+const gridFrame = document.getElementById('re-grid-frame');
+const cmdMenu = document.getElementById('re-command-menu');
+const descBox = document.getElementById('re-desc-box');
+const notesPanel = document.getElementById('re-notes-panel');
+const tabItem = document.getElementById('tab-item');
+const tabFile = document.getElementById('tab-file');
+const tabClose = document.getElementById('tab-close');
 
 // Настройки мира и физики
 const WORLD_WIDTH = 3200;
 const GROUND_Y = 455;
 const GRAVITY = 0.65;
 let cameraX = 0;
+let isBagOpen = false;
 
-// Инвентарь из 6 кубиков (в 1-м слоте сразу пистолет)
+// Сумка на 6 слотов (в 1-м слоте сразу пистолет, экипирован)
 const inventory = [
-    { id: 'pistol', name: 'Пистолет' },
+    {
+        id: 'pistol',
+        name: 'Пистолет',
+        desc: 'Компактный пистолет. Надёжен в тёмном лесу (выстрел: F или кнопка ВЫСТРЕЛ).'
+    },
     null,
     null,
     null,
     null,
     null
 ];
-let activeSlot = 0;
+
+let selectedSlot = 0;
+let equippedSlot = 0;
 
 // Сундук в лесу с кружкой
 const chest = {
@@ -250,95 +482,159 @@ const player = {
     isMoving: false
 };
 
-// --- UI ИНВЕНТАРЯ (6 КУБИКОВ) ---
-function drawCubeIcon(canvasEl, itemId) {
+// --- ОТРИСОВКА ИКОНОК В СЛОТАХ СУМКИ ---
+function drawItemIcon(canvasEl, itemId) {
     const cctx = canvasEl.getContext('2d');
     cctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
     if (!itemId) return;
 
     if (itemId === 'pistol') {
-        // Иконка пистолета
-        cctx.fillStyle = '#242927';
+        cctx.fillStyle = '#333b38';
         cctx.beginPath();
-        cctx.roundRect(8, 13, 24, 7, 2);
+        cctx.roundRect(10, 14, 34, 9, 2);
         cctx.fill();
-        cctx.fillStyle = '#5c6662';
-        cctx.fillRect(10, 14, 20, 2);
-        // Рукоятка
-        cctx.fillStyle = '#1b1e1d';
+        cctx.fillStyle = '#7e8c86';
+        cctx.fillRect(12, 15.5, 30, 2);
+
+        cctx.fillStyle = '#1f2422';
         cctx.beginPath();
-        cctx.moveTo(10, 19);
-        cctx.lineTo(17, 19);
-        cctx.lineTo(14, 31);
-        cctx.lineTo(8, 30);
+        cctx.moveTo(13, 22);
+        cctx.lineTo(23, 22);
+        cctx.lineTo(19, 39);
+        cctx.lineTo(10, 38);
         cctx.closePath();
         cctx.fill();
     } else if (itemId === 'mug') {
-        // Иконка кружки
-        cctx.strokeStyle = '#d8e2dc';
-        cctx.lineWidth = 2.6;
+        // Ручка кружки
+        cctx.strokeStyle = '#e2e8f0';
+        cctx.lineWidth = 3.2;
         cctx.beginPath();
-        cctx.arc(25, 21, 5, -Math.PI * 0.45, Math.PI * 0.45);
+        cctx.arc(34, 24, 6.5, -Math.PI * 0.45, Math.PI * 0.45);
         cctx.stroke();
 
-        cctx.fillStyle = '#e8eff2';
+        // Корпус кружки
+        cctx.fillStyle = '#f1f5f9';
         cctx.beginPath();
-        cctx.roundRect(11, 13, 14, 16, 2);
+        cctx.roundRect(14, 14, 20, 22, 3);
         cctx.fill();
 
-        // Тёмный кофе/напиток сверху
+        // Тёмное содержимое
         cctx.fillStyle = '#3b2416';
-        cctx.fillRect(12.5, 14.5, 11, 3);
+        cctx.fillRect(16, 16, 16, 4);
     }
 }
 
-function renderInventoryUI() {
-    inventoryBar.innerHTML = '';
-    inventory.forEach((item, index) => {
-        const cube = document.createElement('div');
-        cube.className = 'inv-cube' + (index === activeSlot ? ' active' : '');
-        cube.addEventListener('click', () => selectSlot(index));
+function updateHudEquipped() {
+    const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
+    equippedDisplay.textContent = eqItem ? `РУКА: ${eqItem.name.toUpperCase()}` : 'РУКА: ПУСТО';
+}
 
-        const num = document.createElement('span');
-        num.className = 'inv-slot-num';
-        num.textContent = index + 1;
-        cube.appendChild(num);
+function renderBagGrid() {
+    gridFrame.innerHTML = '';
+    inventory.forEach((item, idx) => {
+        const slotEl = document.createElement('div');
+        slotEl.className = 're-slot' + (idx === selectedSlot ? ' selected' : '');
+        slotEl.addEventListener('click', () => {
+            selectedSlot = idx;
+            renderBagGrid();
+            if (item) {
+                cmdMenu.classList.add('open');
+                descBox.textContent = `Выбрано: ${item.name}. Выберите команду в меню COMMAND.`;
+            } else {
+                cmdMenu.classList.remove('open');
+                descBox.textContent = 'Пустой слот сумки.';
+            }
+        });
 
-        const iconCanvas = document.createElement('canvas');
-        iconCanvas.width = 40;
-        iconCanvas.height = 40;
-        drawCubeIcon(iconCanvas, item ? item.id : null);
-        cube.appendChild(iconCanvas);
-
-        if (item) {
-            const label = document.createElement('span');
-            label.className = 'inv-label';
-            label.textContent = item.name;
-            cube.appendChild(label);
+        if (idx === equippedSlot && item) {
+            const badge = document.createElement('span');
+            badge.className = 're-slot-equipped';
+            badge.textContent = 'EQP';
+            slotEl.appendChild(badge);
         }
 
-        inventoryBar.appendChild(cube);
-    });
+        const iconCanvas = document.createElement('canvas');
+        iconCanvas.width = 54;
+        iconCanvas.height = 46;
+        drawItemIcon(iconCanvas, item ? item.id : null);
+        slotEl.appendChild(iconCanvas);
 
-    const currentItem = inventory[activeSlot];
-    equippedDisplay.textContent = currentItem
-        ? `РУКА: ${currentItem.name.toUpperCase()}`
-        : 'РУКА: ПУСТО';
+        if (item) {
+            const nameEl = document.createElement('span');
+            nameEl.className = 're-slot-name';
+            nameEl.textContent = item.name;
+            slotEl.appendChild(nameEl);
+        }
+
+        gridFrame.appendChild(slotEl);
+    });
+    updateHudEquipped();
 }
 
-function selectSlot(index) {
-    if (index >= 0 && index < inventory.length) {
-        activeSlot = index;
-        renderInventoryUI();
+function toggleBag(forceState) {
+    isBagOpen = typeof forceState === 'boolean' ? forceState : !isBagOpen;
+    modalEl.classList.toggle('open', isBagOpen);
+    bagBtn.classList.toggle('active', isBagOpen);
+    if (isBagOpen) {
+        keys.left = false;
+        keys.right = false;
+        switchToItemTab();
+        renderBagGrid();
+    } else {
+        cmdMenu.classList.remove('open');
     }
 }
+
+function switchToItemTab() {
+    tabItem.classList.add('active');
+    tabFile.classList.remove('active');
+    notesPanel.classList.remove('open');
+    gridFrame.style.display = 'grid';
+}
+
+function switchToFileTab() {
+    tabFile.classList.add('active');
+    tabItem.classList.remove('active');
+    cmdMenu.classList.remove('open');
+    gridFrame.style.display = 'none';
+    notesPanel.classList.add('open');
+    descBox.textContent = 'Заметка из лесной экспедиции.';
+}
+
+bagBtn.addEventListener('click', () => toggleBag());
+tabItem.addEventListener('click', switchToItemTab);
+tabFile.addEventListener('click', switchToFileTab);
+tabClose.addEventListener('click', () => toggleBag(false));
+
+document.getElementById('cmd-equip').addEventListener('click', () => {
+    const item = inventory[selectedSlot];
+    if (!item) return;
+    equippedSlot = selectedSlot;
+    renderBagGrid();
+    descBox.textContent = `Экипировано: ${item.name}.`;
+});
+
+document.getElementById('cmd-unequip').addEventListener('click', () => {
+    if (equippedSlot === selectedSlot) {
+        equippedSlot = null;
+        renderBagGrid();
+        descBox.textContent = 'Предмет убран из руки.';
+    }
+});
+
+document.getElementById('cmd-check').addEventListener('click', () => {
+    const item = inventory[selectedSlot];
+    if (!item) return;
+    descBox.textContent = item.desc;
+});
 
 function addItemToInventory(itemObj) {
     const emptyIdx = inventory.findIndex(slot => slot === null);
     if (emptyIdx !== -1) {
         inventory[emptyIdx] = itemObj;
-        activeSlot = emptyIdx;
-        renderInventoryUI();
+        selectedSlot = emptyIdx;
+        equippedSlot = emptyIdx;
+        renderBagGrid();
         return true;
     }
     return false;
@@ -347,7 +643,11 @@ function addItemToInventory(itemObj) {
 function interactWithChest() {
     const dist = Math.abs((player.x + player.width / 2) - (chest.x + chest.width / 2));
     if (dist <= 75 && !chest.opened && chest.hasMug) {
-        const added = addItemToInventory({ id: 'mug', name: 'Кружка' });
+        const added = addItemToInventory({
+            id: 'mug',
+            name: 'Кружка',
+            desc: 'Керамическая кружка из лесного сундука. Странная находка посреди чащи.'
+        });
         if (added) {
             chest.opened = true;
             chest.hasMug = false;
@@ -356,8 +656,8 @@ function interactWithChest() {
 }
 
 function shootPistol() {
-    const currentItem = inventory[activeSlot];
-    if (!currentItem || currentItem.id !== 'pistol') return;
+    const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
+    if (!eqItem || eqItem.id !== 'pistol') return;
 
     const muzzleX = player.x + (player.dir === 1 ? player.width + 16 : -16);
     const muzzleY = player.y + 39;
@@ -371,12 +671,13 @@ function shootPistol() {
     muzzleFlash = 4;
 }
 
-renderInventoryUI();
+renderBagGrid();
 
 // Ввод с клавиатуры и сенсора
 const keys = { left: false, right: false };
 
 function triggerJump() {
+    if (isBagOpen) return;
     if (player.onGround) {
         player.vy = player.jumpForce;
         player.onGround = false;
@@ -384,6 +685,13 @@ function triggerJump() {
 }
 
 window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyI' || e.code === 'Tab') {
+        e.preventDefault();
+        toggleBag();
+        return;
+    }
+    if (isBagOpen) return;
+
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
@@ -395,10 +703,6 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.code === 'KeyF') {
         shootPistol();
-    }
-    if (e.code.startsWith('Digit')) {
-        const n = parseInt(e.code.replace('Digit', ''), 10) - 1;
-        if (n >= 0 && n < 6) selectSlot(n);
     }
 });
 
@@ -414,13 +718,13 @@ const btnJump = document.getElementById('btn-jump');
 const btnChest = document.getElementById('btn-chest');
 const btnFire = document.getElementById('btn-fire');
 
-btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
+btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) keys.left = true; });
 btnLeft.addEventListener('touchend', (e) => { e.preventDefault(); keys.left = false; });
-btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
+btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) keys.right = true; });
 btnRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
 btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
-btnChest.addEventListener('touchstart', (e) => { e.preventDefault(); interactWithChest(); });
-btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); shootPistol(); });
+btnChest.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) interactWithChest(); });
+btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) shootPistol(); });
 
 // Генерация объектов леса
 const backgroundTrees = [];
@@ -673,15 +977,12 @@ function drawChest() {
 
     const sy = chest.y + 2;
 
-    // Корпус сундука
     ctx.fillStyle = '#4a3121';
     ctx.fillRect(sx, sy, chest.width, chest.height);
 
-    // Крышка (открыта или закрыта)
     if (!chest.opened) {
         ctx.fillStyle = '#5c3e2a';
         ctx.fillRect(sx - 1, sy - 4, chest.width + 2, 10);
-        // Замок
         ctx.fillStyle = '#c4a456';
         ctx.fillRect(sx + chest.width / 2 - 4, sy + 4, 8, 8);
     } else {
@@ -689,7 +990,6 @@ function drawChest() {
         ctx.fillRect(sx, sy - 6, chest.width, 7);
     }
 
-    // Окантовка
     ctx.strokeStyle = '#24170e';
     ctx.lineWidth = 2;
     ctx.strokeRect(sx, sy, chest.width, chest.height);
@@ -786,9 +1086,9 @@ function drawDetailedLeg(hipX, hipY, angle, isFront) {
 function drawEthanHD() {
     const centerX = (player.x - cameraX) + player.width / 2;
     const baseY = player.y + player.height;
-    const currentItem = inventory[activeSlot];
-    const hasPistol = currentItem && currentItem.id === 'pistol';
-    const hasMug = currentItem && currentItem.id === 'mug';
+    const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
+    const hasPistol = eqItem && eqItem.id === 'pistol';
+    const hasMug = eqItem && eqItem.id === 'mug';
 
     let legSwing = 0;
     let armSwing = 0;
@@ -809,7 +1109,6 @@ function drawEthanHD() {
         torsoTilt = Math.sin(player.idleTimer * 0.7) * 0.015;
     }
 
-    // Тень под ногами
     const heightAboveGround = Math.max(0, (GROUND_Y - player.height) - player.y);
     const shadowScale = Math.max(0.35, 1 - heightAboveGround / 240);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
@@ -817,7 +1116,6 @@ function drawEthanHD() {
     ctx.ellipse(centerX, GROUND_Y + 2, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Мягкое свечение вокруг персонажа
     const aura = ctx.createRadialGradient(centerX, baseY - 46 + bodyBob, 8, centerX, baseY - 46 + bodyBob, 130);
     aura.addColorStop(0, 'rgba(180, 215, 195, 0.14)');
     aura.addColorStop(1, 'rgba(180, 215, 195, 0)');
@@ -973,7 +1271,7 @@ function drawEthanHD() {
 
     ctx.restore();
 
-    // 5. Ближняя рука с выбранным предметом (пистолет или кружка)
+    // 5. Ближняя рука с экипированным предметом
     ctx.save();
     ctx.translate(shoulderX, shoulderY);
     ctx.rotate(frontArmAngle);
@@ -996,7 +1294,6 @@ function drawEthanHD() {
     ctx.rotate(-frontArmAngle);
 
     if (hasPistol) {
-        // Пистолет в руке
         ctx.fillStyle = '#1b1f1e';
         ctx.beginPath();
         ctx.roundRect(0, -3.5, 15, 5.5, 1.5);
@@ -1014,7 +1311,6 @@ function drawEthanHD() {
         ctx.fillStyle = '#161918';
         ctx.fill();
 
-        // Вспышка выстрела
         if (muzzleFlash > 0) {
             ctx.fillStyle = '#fff3a1';
             ctx.beginPath();
@@ -1022,12 +1318,11 @@ function drawEthanHD() {
             ctx.fill();
         }
     } else if (hasMug) {
-        // Кружка в руке
-        ctx.fillStyle = '#e8eff2';
+        ctx.fillStyle = '#f1f5f9';
         ctx.beginPath();
         ctx.roundRect(1, -4, 9, 10, 1.5);
         ctx.fill();
-        ctx.strokeStyle = '#e8eff2';
+        ctx.strokeStyle = '#f1f5f9';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(10, 1, 3, -Math.PI * 0.4, Math.PI * 0.4);
@@ -1052,6 +1347,8 @@ function drawBullets() {
 // --- ИГРОВОЙ ЦИКЛ ---
 
 function update() {
+    if (isBagOpen) return;
+
     player.isMoving = false;
 
     if (keys.left) {
@@ -1085,7 +1382,6 @@ function update() {
         player.idleTimer += 0.06;
     }
 
-    // Обновление пуль
     for (let i = bullets.length - 1; i >= 0; i--) {
         bullets[i].x += bullets[i].vx;
         bullets[i].life--;
@@ -1093,7 +1389,6 @@ function update() {
     }
     if (muzzleFlash > 0) muzzleFlash--;
 
-    // Подсказка взаимодействия с сундуком
     const distToChest = Math.abs((player.x + player.width / 2) - (chest.x + chest.width / 2));
     if (distToChest <= 75 && !chest.opened && chest.hasMug) {
         promptEl.style.display = 'block';
