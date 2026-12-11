@@ -472,7 +472,7 @@ const tabItem = document.getElementById('tab-item');
 const tabFile = document.getElementById('tab-file');
 const tabClose = document.getElementById('tab-close');
 
-// --- УЛУЧШЕННЫЙ ЗВУК ВЫСТРЕЛА И ПЕРЕЗАРЯДКИ (WEB AUDIO API) ---
+// --- ЗВУК ВЫСТРЕЛА И ПЕРЕЗАРЯДКИ (WEB AUDIO API) ---
 let audioCtx = null;
 let noiseBuffer = null;
 
@@ -482,7 +482,7 @@ function ensureAudio() {
         if (AudioContextClass) {
             audioCtx = new AudioContextClass();
             const sampleRate = audioCtx.sampleRate;
-            noiseBuffer = audioCtx.createBuffer(1, sampleRate * 0.4, sampleRate);
+            noiseBuffer = audioCtx.createBuffer(1, sampleRate * 0.5, sampleRate);
             const data = noiseBuffer.getChannelData(0);
             for (let i = 0; i < data.length; i++) {
                 data[i] = Math.random() * 2 - 1;
@@ -498,59 +498,79 @@ function playGunSound(type) {
     ensureAudio();
     if (!audioCtx) return;
     const now = audioCtx.currentTime;
-    const pitchJitter = 0.96 + Math.random() * 0.08;
+    const pitchJitter = 0.95 + Math.random() * 0.1;
 
     if (type === 'shoot') {
-        // 1. Взрывной шум пороховых газов с быстрым спадом
+        // 1. Резкий хлесткий хлопок пороховых газов
         if (noiseBuffer) {
-            const noise = audioCtx.createBufferSource();
-            noise.buffer = noiseBuffer;
-            noise.playbackRate.setValueAtTime(pitchJitter, now);
+            const blast = audioCtx.createBufferSource();
+            blast.buffer = noiseBuffer;
+            blast.playbackRate.setValueAtTime(pitchJitter, now);
 
-            const filter = audioCtx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.setValueAtTime(1450 * pitchJitter, now);
-            filter.frequency.exponentialRampToValueAtTime(280, now + 0.16);
-            filter.Q.setValueAtTime(0.85, now);
+            const highFilter = audioCtx.createBiquadFilter();
+            highFilter.type = 'bandpass';
+            highFilter.frequency.setValueAtTime(2150 * pitchJitter, now);
+            highFilter.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+            highFilter.Q.setValueAtTime(0.75, now);
 
-            const noiseGain = audioCtx.createGain();
-            noiseGain.gain.setValueAtTime(0.55, now);
-            noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+            const blastGain = audioCtx.createGain();
+            blastGain.gain.setValueAtTime(0.68, now);
+            blastGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
 
-            noise.connect(filter);
-            filter.connect(noiseGain);
-            noiseGain.connect(audioCtx.destination);
-            noise.start(now);
-            noise.stop(now + 0.18);
+            blast.connect(highFilter);
+            highFilter.connect(blastGain);
+            blastGain.connect(audioCtx.destination);
+            blast.start(now);
+            blast.stop(now + 0.15);
+
+            // 2. Короткое лесное эхо / хвост отражения
+            const tail = audioCtx.createBufferSource();
+            tail.buffer = noiseBuffer;
+            tail.playbackRate.setValueAtTime(0.85 * pitchJitter, now + 0.04);
+
+            const tailFilter = audioCtx.createBiquadFilter();
+            tailFilter.type = 'lowpass';
+            tailFilter.frequency.setValueAtTime(720, now + 0.04);
+            tailFilter.frequency.exponentialRampToValueAtTime(190, now + 0.34);
+
+            const tailGain = audioCtx.createGain();
+            tailGain.gain.setValueAtTime(0.001, now);
+            tailGain.gain.linearRampToValueAtTime(0.16, now + 0.05);
+            tailGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+            tail.connect(tailFilter);
+            tailFilter.connect(tailGain);
+            tailGain.connect(audioCtx.destination);
+            tail.start(now + 0.04);
+            tail.stop(now + 0.38);
         }
 
-        // 2. Низкочастотный «удар» в грудь
+        // 3. Плотный низкочастотный толчок
         const punchOsc = audioCtx.createOscillator();
         const punchGain = audioCtx.createGain();
         punchOsc.type = 'sine';
-        punchOsc.frequency.setValueAtTime(135 * pitchJitter, now);
-        punchOsc.frequency.exponentialRampToValueAtTime(32, now + 0.11);
-        punchGain.gain.setValueAtTime(0.45, now);
+        punchOsc.frequency.setValueAtTime(165 * pitchJitter, now);
+        punchOsc.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+        punchGain.gain.setValueAtTime(0.55, now);
         punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
         punchOsc.connect(punchGain);
         punchGain.connect(audioCtx.destination);
         punchOsc.start(now);
         punchOsc.stop(now + 0.12);
 
-        // 3. Металлический лязг затвора
-        const slideOsc = audioCtx.createOscillator();
-        const slideGain = audioCtx.createGain();
-        slideOsc.type = 'triangle';
-        slideOsc.frequency.setValueAtTime(1900 * pitchJitter, now + 0.015);
-        slideOsc.frequency.exponentialRampToValueAtTime(520, now + 0.065);
-        slideGain.gain.setValueAtTime(0.14, now + 0.015);
-        slideGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-        slideOsc.connect(slideGain);
-        slideGain.connect(audioCtx.destination);
-        slideOsc.start(now + 0.015);
-        slideOsc.stop(now + 0.075);
+        // 4. Щелчок ударника и металлический лязг затвора
+        const snapOsc = audioCtx.createOscillator();
+        const snapGain = audioCtx.createGain();
+        snapOsc.type = 'triangle';
+        snapOsc.frequency.setValueAtTime(2400 * pitchJitter, now);
+        snapOsc.frequency.exponentialRampToValueAtTime(580, now + 0.055);
+        snapGain.gain.setValueAtTime(0.2, now);
+        snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        snapOsc.connect(snapGain);
+        snapGain.connect(audioCtx.destination);
+        snapOsc.start(now);
+        snapOsc.stop(now + 0.06);
     } else if (type === 'dry') {
-        // Сухой щелчок бойка и затвора при пустом магазине
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'triangle';
@@ -563,7 +583,6 @@ function playGunSound(type) {
         osc.start(now);
         osc.stop(now + 0.035);
     } else if (type === 'magOut') {
-        // Резкий щелчок кнопки сброса магазина
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'triangle';
@@ -576,7 +595,6 @@ function playGunSound(type) {
         osc.start(now);
         osc.stop(now + 0.05);
     } else if (type === 'magIn') {
-        // Плотный щелчок фиксатора нового магазина
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = 'sine';
@@ -601,7 +619,6 @@ function playGunSound(type) {
         clickOsc.start(now + 0.015);
         clickOsc.stop(now + 0.06);
     } else if (type === 'slideRelease') {
-        // Снятие затвора с задержки и досыл патрона
         const osc1 = audioCtx.createOscillator();
         const gain1 = audioCtx.createGain();
         osc1.type = 'triangle';
@@ -636,10 +653,10 @@ const GRAVITY = 0.65;
 
 // Параметры пистолета в стиле Resident Evil 2 (12 в магазине + 1 в патроннике)
 const MAGAZINE_SIZE = 12;
-const TACTICAL_RELOAD_DURATION = 56; // ~0.93 сек (с патроном в патроннике)
-const EMPTY_RELOAD_DURATION = 78;    // ~1.30 сек (полная перезарядка со снятием с задержки)
+const TACTICAL_RELOAD_DURATION = 56;
+const EMPTY_RELOAD_DURATION = 78;
 
-let ammoInGun = MAGAZINE_SIZE; // 12 (макс. 13 с патроном в стволе)
+let ammoInGun = MAGAZINE_SIZE;
 let isReloading = false;
 let isTacticalReload = false;
 let reloadTimer = 0;
@@ -651,9 +668,11 @@ let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
 
-// Выброшенные гильзы и выпавший при перезарядке магазин
+// Гильзы, магазин, искры и пороховой дымок выстрела
 const casings = [];
 let droppedMag = null;
+const sparks = [];
+const smokePuffs = [];
 
 // Река и деревянный мост в лесу
 const river = {
@@ -848,7 +867,6 @@ function startReload(fromInventory = false) {
 
     playGunSound('magOut');
 
-    // Сбрасываем магазин вниз
     droppedMag = {
         x: player.x + (player.dir === 1 ? player.width * 0.65 : player.width * 0.35),
         y: player.y + 44,
@@ -1177,31 +1195,56 @@ function shootPistol() {
     }
 
     updateAmmoHud();
-    recoilOffset = 8.4;
+    recoilOffset = 10.2;
     playGunSound('shoot');
 
-    const muzzleX = player.x + (player.dir === 1 ? player.width + 18 : -18);
+    const muzzleX = player.x + (player.dir === 1 ? player.width + 20 : -20);
     const muzzleY = player.y + 39;
 
     bullets.push({
         x: muzzleX,
         y: muzzleY,
-        vx: player.dir * 16.5,
-        life: 60
+        vx: player.dir * 21,
+        life: 52
     });
+
+    // Искры у дульного среза
+    for (let s = 0; s < 6; s++) {
+        sparks.push({
+            x: muzzleX,
+            y: muzzleY,
+            vx: player.dir * (2.5 + Math.random() * 5.5),
+            vy: (Math.random() - 0.55) * 4.5,
+            life: 10 + Math.floor(Math.random() * 8),
+            maxLife: 18
+        });
+    }
+
+    // Небольшой дымок пороховых газов
+    for (let k = 0; k < 3; k++) {
+        smokePuffs.push({
+            x: muzzleX + player.dir * (k * 4),
+            y: muzzleY + (Math.random() - 0.5) * 4,
+            vx: player.dir * (0.8 + Math.random() * 1.4),
+            vy: -0.35 - Math.random() * 0.55,
+            r: 3 + Math.random() * 3.5,
+            life: 24 + Math.floor(Math.random() * 10),
+            maxLife: 34
+        });
+    }
 
     casings.push({
         x: player.x + player.width / 2 + player.dir * 6,
         y: player.y + 37,
-        vx: -player.dir * (1.8 + Math.random() * 1.4),
-        vy: -3.3 - Math.random() * 1.4,
+        vx: -player.dir * (2.1 + Math.random() * 1.5),
+        vy: -3.6 - Math.random() * 1.4,
         angle: Math.random() * Math.PI,
-        vAngle: player.dir * (0.28 + Math.random() * 0.16),
+        vAngle: player.dir * (0.32 + Math.random() * 0.16),
         bounced: false,
         life: 85
     });
 
-    muzzleFlash = 4;
+    muzzleFlash = 5;
 
     if (ammoInGun === 0 && getReserveAmmo() > 0) {
         showFeedback('Затвор на задержке! Нажмите R для перезарядки', 75);
@@ -2121,8 +2164,8 @@ function drawEthanHD() {
     ctx.fill();
     ctx.restore();
 
-    const auraRadius = muzzleFlash > 0 ? 185 : 115;
-    const auraColor = muzzleFlash > 0 ? 'rgba(255, 225, 140, 0.22)' : 'rgba(180, 215, 195, 0.1)';
+    const auraRadius = muzzleFlash > 0 ? 215 : 115;
+    const auraColor = muzzleFlash > 0 ? 'rgba(255, 215, 120, 0.28)' : 'rgba(180, 215, 195, 0.1)';
     const aura = ctx.createRadialGradient(centerX, baseY - 46 + bodyBob, 8, centerX, baseY - 46 + bodyBob, auraRadius);
     aura.addColorStop(0, auraColor);
     aura.addColorStop(1, 'rgba(180, 215, 195, 0)');
@@ -2132,13 +2175,12 @@ function drawEthanHD() {
     ctx.fill();
 
     ctx.save();
-    ctx.translate(centerX, baseY + bodyBob);
+    ctx.translate(centerX - (hasPistol ? recoilOffset * 0.25 : 0), baseY + bodyBob);
     ctx.scale(player.dir, 1);
 
     const shoulderX = 1;
     const shoulderY = -63;
 
-    // Плавные фазы перезарядки RE2
     const reloadProgress = isReloading ? (1 - reloadTimer / reloadDurationCurrent) : 0;
     let reloadArmAngle = 0;
     let magInserted = true;
@@ -2175,7 +2217,7 @@ function drawEthanHD() {
         leftArmAngle = -1.08;
     }
 
-    const recoilAngle = hasPistol ? -(recoilOffset * 0.024) : 0;
+    const recoilAngle = hasPistol ? -(recoilOffset * 0.028) : 0;
     const frontArmAngle = hasPistol
         ? -1.25 + reloadArmAngle + recoilAngle
         : (player.isMoving ? armSwing * 0.35 + 0.32 : 0.32);
@@ -2212,7 +2254,7 @@ function drawEthanHD() {
     // 4. Торс + голова с аккуратными волосами
     ctx.save();
     ctx.translate(0, hipY);
-    ctx.rotate(torsoTilt);
+    ctx.rotate(torsoTilt - (hasPistol ? recoilOffset * 0.004 : 0));
 
     const torsoH = shoulderY - hipY;
 
@@ -2391,11 +2433,41 @@ function drawEthanHD() {
         ctx.fillRect(15.5 + slideKick, -5.2, 2, 1.6);
         ctx.fillRect(2 + slideKick, -5.2, 1.6, 1.5);
 
+        // Яркая дульная вспышка при выстреле
         if (muzzleFlash > 0) {
-            ctx.fillStyle = '#fff3a1';
+            const flashScale = muzzleFlash / 5;
+            ctx.save();
+            ctx.translate(18.5, -1);
+            ctx.scale(flashScale, flashScale);
+
+            const mGlow = ctx.createRadialGradient(6, 0, 1, 6, 0, 22);
+            mGlow.addColorStop(0, 'rgba(255, 248, 190, 0.95)');
+            mGlow.addColorStop(0.45, 'rgba(255, 185, 65, 0.55)');
+            mGlow.addColorStop(1, 'rgba(255, 140, 30, 0)');
+            ctx.fillStyle = mGlow;
             ctx.beginPath();
-            ctx.arc(20.5, -1, 7.5, 0, Math.PI * 2);
+            ctx.arc(6, 0, 22, 0, Math.PI * 2);
             ctx.fill();
+
+            ctx.fillStyle = '#fff7c2';
+            ctx.beginPath();
+            ctx.moveTo(0, -3.5);
+            ctx.lineTo(17, 0);
+            ctx.lineTo(0, 3.5);
+            ctx.lineTo(4, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#ffae34';
+            ctx.beginPath();
+            ctx.moveTo(3, -8);
+            ctx.lineTo(10, 0);
+            ctx.lineTo(3, 8);
+            ctx.lineTo(6, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
         }
     } else if (hasMug) {
         ctx.fillStyle = '#f1f5f9';
@@ -2413,7 +2485,6 @@ function drawEthanHD() {
     ctx.restore();
     ctx.restore();
 
-    // Индикатор перезарядки над персонажем
     if (isReloading) {
         const progress = 1 - (reloadTimer / reloadDurationCurrent);
         const barW = 52;
@@ -2461,13 +2532,40 @@ function drawCasingsAndDroppedMag() {
     }
 }
 
+function drawSmokeAndSparks() {
+    smokePuffs.forEach(p => {
+        const sx = p.x - cameraX;
+        if (sx < -30 || sx > canvas.width + 30) return;
+        const alpha = Math.max(0, (p.life / p.maxLife) * 0.28);
+        ctx.fillStyle = `rgba(210, 222, 218, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    sparks.forEach(sp => {
+        const sx = sp.x - cameraX;
+        if (sx < -30 || sx > canvas.width + 30) return;
+        const alpha = Math.max(0, sp.life / sp.maxLife);
+        ctx.fillStyle = `rgba(255, 215, 110, ${alpha.toFixed(2)})`;
+        ctx.fillRect(sx - 2, sp.y - 1.5, 4, 3);
+    });
+}
+
 function drawBullets() {
     bullets.forEach(b => {
         const sx = b.x - cameraX;
-        if (sx < -40 || sx > canvas.width + 40) return;
+        if (sx < -60 || sx > canvas.width + 60) return;
+        const dirSign = b.vx >= 0 ? 1 : -1;
 
-        ctx.fillStyle = '#ffe58f';
-        ctx.fillRect(sx - 6, b.y - 1.5, 12, 3);
+        const trailGrad = ctx.createLinearGradient(sx - dirSign * 26, b.y, sx, b.y);
+        trailGrad.addColorStop(0, 'rgba(255, 200, 90, 0)');
+        trailGrad.addColorStop(1, 'rgba(255, 235, 155, 0.78)');
+        ctx.fillStyle = trailGrad;
+        ctx.fillRect(dirSign > 0 ? sx - 26 : sx, b.y - 2, 26, 4);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx - 4, b.y - 1.8, 8, 3.6);
     });
 }
 
@@ -2478,7 +2576,7 @@ function update() {
     worldTime++;
 
     if (recoilOffset > 0) {
-        recoilOffset = Math.max(0, recoilOffset - 1.45);
+        recoilOffset = Math.max(0, recoilOffset - 1.65);
     }
 
     if (isReloading) {
@@ -2502,6 +2600,24 @@ function update() {
         if (actionFeedbackTimer === 0) {
             actionFeedbackText = '';
         }
+    }
+
+    for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.vy += 0.16;
+        sp.life--;
+        if (sp.life <= 0) sparks.splice(i, 1);
+    }
+
+    for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const p = smokePuffs[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.r += 0.22;
+        p.life--;
+        if (p.life <= 0) smokePuffs.splice(i, 1);
     }
 
     for (let i = casings.length - 1; i >= 0; i--) {
@@ -2670,6 +2786,7 @@ function render() {
 
     drawCasingsAndDroppedMag();
     drawEthanHD();
+    drawSmokeAndSparks();
     drawBullets();
     drawFallingLeaves();
     drawFireflies();
