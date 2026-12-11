@@ -482,7 +482,7 @@ function ensureAudio() {
         if (AudioContextClass) {
             audioCtx = new AudioContextClass();
             const sampleRate = audioCtx.sampleRate;
-            noiseBuffer = audioCtx.createBuffer(1, sampleRate * 0.5, sampleRate);
+            noiseBuffer = audioCtx.createBuffer(1, sampleRate * 0.55, sampleRate);
             const data = noiseBuffer.getChannelData(0);
             for (let i = 0; i < data.length; i++) {
                 data[i] = Math.random() * 2 - 1;
@@ -501,71 +501,71 @@ function playGunSound(type) {
     const pitchJitter = 0.95 + Math.random() * 0.1;
 
     if (type === 'shoot') {
-        // 1. Резкий хлесткий хлопок пороховых газов
         if (noiseBuffer) {
+            // 1. Жёсткий пороховой хлопок с яркой атакой
             const blast = audioCtx.createBufferSource();
             blast.buffer = noiseBuffer;
-            blast.playbackRate.setValueAtTime(pitchJitter, now);
+            blast.playbackRate.setValueAtTime(1.05 * pitchJitter, now);
 
             const highFilter = audioCtx.createBiquadFilter();
             highFilter.type = 'bandpass';
-            highFilter.frequency.setValueAtTime(2150 * pitchJitter, now);
-            highFilter.frequency.exponentialRampToValueAtTime(420, now + 0.12);
-            highFilter.Q.setValueAtTime(0.75, now);
+            highFilter.frequency.setValueAtTime(2450 * pitchJitter, now);
+            highFilter.frequency.exponentialRampToValueAtTime(460, now + 0.11);
+            highFilter.Q.setValueAtTime(0.7, now);
 
             const blastGain = audioCtx.createGain();
-            blastGain.gain.setValueAtTime(0.68, now);
-            blastGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            blastGain.gain.setValueAtTime(0.78, now);
+            blastGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
 
             blast.connect(highFilter);
             highFilter.connect(blastGain);
             blastGain.connect(audioCtx.destination);
             blast.start(now);
-            blast.stop(now + 0.15);
+            blast.stop(now + 0.14);
 
-            // 2. Короткое лесное эхо / хвост отражения
+            // 2. Объёмное лесное отражение
             const tail = audioCtx.createBufferSource();
             tail.buffer = noiseBuffer;
-            tail.playbackRate.setValueAtTime(0.85 * pitchJitter, now + 0.04);
+            tail.playbackRate.setValueAtTime(0.82 * pitchJitter, now + 0.03);
 
             const tailFilter = audioCtx.createBiquadFilter();
             tailFilter.type = 'lowpass';
-            tailFilter.frequency.setValueAtTime(720, now + 0.04);
-            tailFilter.frequency.exponentialRampToValueAtTime(190, now + 0.34);
+            tailFilter.frequency.setValueAtTime(840, now + 0.03);
+            tailFilter.frequency.exponentialRampToValueAtTime(180, now + 0.40);
 
             const tailGain = audioCtx.createGain();
             tailGain.gain.setValueAtTime(0.001, now);
-            tailGain.gain.linearRampToValueAtTime(0.16, now + 0.05);
-            tailGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+            tailGain.gain.linearRampToValueAtTime(0.22, now + 0.04);
+            tailGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
 
             tail.connect(tailFilter);
             tailFilter.connect(tailGain);
             tailGain.connect(audioCtx.destination);
-            tail.start(now + 0.04);
-            tail.stop(now + 0.38);
+            tail.start(now + 0.03);
+            tail.stop(now + 0.44);
         }
 
-        // 3. Плотный низкочастотный толчок
+        // 3. Плотный басовый удар
         const punchOsc = audioCtx.createOscillator();
         const punchGain = audioCtx.createGain();
         punchOsc.type = 'sine';
-        punchOsc.frequency.setValueAtTime(165 * pitchJitter, now);
-        punchOsc.frequency.exponentialRampToValueAtTime(34, now + 0.11);
-        punchGain.gain.setValueAtTime(0.55, now);
-        punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        punchOsc.frequency.setValueAtTime(180 * pitchJitter, now);
+        punchOsc.frequency.exponentialRampToValueAtTime(32, now + 0.12);
+        punchGain.gain.setValueAtTime(0.64, now);
+        punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
         punchOsc.connect(punchGain);
         punchGain.connect(audioCtx.destination);
         punchOsc.start(now);
-        punchOsc.stop(now + 0.12);
+        punchOsc.stop(now + 0.13);
 
-        // 4. Щелчок ударника и металлический лязг затвора
+        // 4. Металлический щелчок затвора
         const snapOsc = audioCtx.createOscillator();
         const snapGain = audioCtx.createGain();
         snapOsc.type = 'triangle';
-        snapOsc.frequency.setValueAtTime(2400 * pitchJitter, now);
-        snapOsc.frequency.exponentialRampToValueAtTime(580, now + 0.055);
-        snapGain.gain.setValueAtTime(0.2, now);
-        snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        snapOsc.frequency.setValueAtTime(2650 * pitchJitter, now);
+        snapOsc.frequency.exponentialRampToValueAtTime(640, now + 0.05);
+        snapGain.gain.setValueAtTime(0.24, now);
+        snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
         snapOsc.connect(snapGain);
         snapGain.connect(audioCtx.destination);
         snapOsc.start(now);
@@ -664,6 +664,8 @@ let reloadDurationCurrent = EMPTY_RELOAD_DURATION;
 let soundFlags = { magIn: false, slideRelease: false };
 
 let recoilOffset = 0;
+let shakeX = 0;
+let shakeY = 0;
 let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
@@ -1195,7 +1197,9 @@ function shootPistol() {
     }
 
     updateAmmoHud();
-    recoilOffset = 10.2;
+    recoilOffset = 10.8;
+    shakeX = -player.dir * 3.5;
+    shakeY = -1.8;
     playGunSound('shoot');
 
     const muzzleX = player.x + (player.dir === 1 ? player.width + 20 : -20);
@@ -1204,28 +1208,26 @@ function shootPistol() {
     bullets.push({
         x: muzzleX,
         y: muzzleY,
-        vx: player.dir * 21,
+        vx: player.dir * 22.5,
         life: 52
     });
 
-    // Искры у дульного среза
-    for (let s = 0; s < 6; s++) {
+    for (let s = 0; s < 7; s++) {
         sparks.push({
             x: muzzleX,
             y: muzzleY,
-            vx: player.dir * (2.5 + Math.random() * 5.5),
-            vy: (Math.random() - 0.55) * 4.5,
+            vx: player.dir * (2.8 + Math.random() * 5.8),
+            vy: (Math.random() - 0.55) * 4.8,
             life: 10 + Math.floor(Math.random() * 8),
             maxLife: 18
         });
     }
 
-    // Небольшой дымок пороховых газов
     for (let k = 0; k < 3; k++) {
         smokePuffs.push({
             x: muzzleX + player.dir * (k * 4),
             y: muzzleY + (Math.random() - 0.5) * 4,
-            vx: player.dir * (0.8 + Math.random() * 1.4),
+            vx: player.dir * (0.9 + Math.random() * 1.4),
             vy: -0.35 - Math.random() * 0.55,
             r: 3 + Math.random() * 3.5,
             life: 24 + Math.floor(Math.random() * 10),
@@ -1236,8 +1238,8 @@ function shootPistol() {
     casings.push({
         x: player.x + player.width / 2 + player.dir * 6,
         y: player.y + 37,
-        vx: -player.dir * (2.1 + Math.random() * 1.5),
-        vy: -3.6 - Math.random() * 1.4,
+        vx: -player.dir * (2.2 + Math.random() * 1.5),
+        vy: -3.7 - Math.random() * 1.4,
         angle: Math.random() * Math.PI,
         vAngle: player.dir * (0.32 + Math.random() * 0.16),
         bounced: false,
@@ -2164,8 +2166,8 @@ function drawEthanHD() {
     ctx.fill();
     ctx.restore();
 
-    const auraRadius = muzzleFlash > 0 ? 215 : 115;
-    const auraColor = muzzleFlash > 0 ? 'rgba(255, 215, 120, 0.28)' : 'rgba(180, 215, 195, 0.1)';
+    const auraRadius = muzzleFlash > 0 ? 240 : 115;
+    const auraColor = muzzleFlash > 0 ? 'rgba(255, 215, 115, 0.32)' : 'rgba(180, 215, 195, 0.1)';
     const aura = ctx.createRadialGradient(centerX, baseY - 46 + bodyBob, 8, centerX, baseY - 46 + bodyBob, auraRadius);
     aura.addColorStop(0, auraColor);
     aura.addColorStop(1, 'rgba(180, 215, 195, 0)');
@@ -2175,7 +2177,7 @@ function drawEthanHD() {
     ctx.fill();
 
     ctx.save();
-    ctx.translate(centerX - (hasPistol ? recoilOffset * 0.25 : 0), baseY + bodyBob);
+    ctx.translate(centerX - (hasPistol ? recoilOffset * 0.28 : 0), baseY + bodyBob);
     ctx.scale(player.dir, 1);
 
     const shoulderX = 1;
@@ -2217,7 +2219,7 @@ function drawEthanHD() {
         leftArmAngle = -1.08;
     }
 
-    const recoilAngle = hasPistol ? -(recoilOffset * 0.028) : 0;
+    const recoilAngle = hasPistol ? -(recoilOffset * 0.032) : 0;
     const frontArmAngle = hasPistol
         ? -1.25 + reloadArmAngle + recoilAngle
         : (player.isMoving ? armSwing * 0.35 + 0.32 : 0.32);
@@ -2254,7 +2256,7 @@ function drawEthanHD() {
     // 4. Торс + голова с аккуратными волосами
     ctx.save();
     ctx.translate(0, hipY);
-    ctx.rotate(torsoTilt - (hasPistol ? recoilOffset * 0.004 : 0));
+    ctx.rotate(torsoTilt - (hasPistol ? recoilOffset * 0.0045 : 0));
 
     const torsoH = shoulderY - hipY;
 
@@ -2388,7 +2390,7 @@ function drawEthanHD() {
     ctx.rotate(-frontArmAngle);
 
     if (hasPistol) {
-        let slideKick = -recoilOffset * 0.45 - slideRackPull;
+        let slideKick = -recoilOffset * 0.48 - slideRackPull;
         if (slideLockedBack && !isReloading) {
             slideKick = -3.6;
         }
@@ -2433,37 +2435,36 @@ function drawEthanHD() {
         ctx.fillRect(15.5 + slideKick, -5.2, 2, 1.6);
         ctx.fillRect(2 + slideKick, -5.2, 1.6, 1.5);
 
-        // Яркая дульная вспышка при выстреле
         if (muzzleFlash > 0) {
             const flashScale = muzzleFlash / 5;
             ctx.save();
             ctx.translate(18.5, -1);
             ctx.scale(flashScale, flashScale);
 
-            const mGlow = ctx.createRadialGradient(6, 0, 1, 6, 0, 22);
-            mGlow.addColorStop(0, 'rgba(255, 248, 190, 0.95)');
-            mGlow.addColorStop(0.45, 'rgba(255, 185, 65, 0.55)');
-            mGlow.addColorStop(1, 'rgba(255, 140, 30, 0)');
+            const mGlow = ctx.createRadialGradient(7, 0, 1, 7, 0, 26);
+            mGlow.addColorStop(0, 'rgba(255, 250, 200, 0.98)');
+            mGlow.addColorStop(0.42, 'rgba(255, 185, 65, 0.62)');
+            mGlow.addColorStop(1, 'rgba(255, 130, 25, 0)');
             ctx.fillStyle = mGlow;
             ctx.beginPath();
-            ctx.arc(6, 0, 22, 0, Math.PI * 2);
+            ctx.arc(7, 0, 26, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = '#fff7c2';
+            ctx.fillStyle = '#fff9cc';
             ctx.beginPath();
-            ctx.moveTo(0, -3.5);
-            ctx.lineTo(17, 0);
-            ctx.lineTo(0, 3.5);
-            ctx.lineTo(4, 0);
+            ctx.moveTo(0, -4);
+            ctx.lineTo(20, 0);
+            ctx.lineTo(0, 4);
+            ctx.lineTo(4.5, 0);
             ctx.closePath();
             ctx.fill();
 
             ctx.fillStyle = '#ffae34';
             ctx.beginPath();
-            ctx.moveTo(3, -8);
-            ctx.lineTo(10, 0);
-            ctx.lineTo(3, 8);
-            ctx.lineTo(6, 0);
+            ctx.moveTo(3, -9.5);
+            ctx.lineTo(11, 0);
+            ctx.lineTo(3, 9.5);
+            ctx.lineTo(6.5, 0);
             ctx.closePath();
             ctx.fill();
 
@@ -2555,17 +2556,17 @@ function drawSmokeAndSparks() {
 function drawBullets() {
     bullets.forEach(b => {
         const sx = b.x - cameraX;
-        if (sx < -60 || sx > canvas.width + 60) return;
+        if (sx < -70 || sx > canvas.width + 70) return;
         const dirSign = b.vx >= 0 ? 1 : -1;
 
-        const trailGrad = ctx.createLinearGradient(sx - dirSign * 26, b.y, sx, b.y);
-        trailGrad.addColorStop(0, 'rgba(255, 200, 90, 0)');
-        trailGrad.addColorStop(1, 'rgba(255, 235, 155, 0.78)');
+        const trailGrad = ctx.createLinearGradient(sx - dirSign * 30, b.y, sx, b.y);
+        trailGrad.addColorStop(0, 'rgba(255, 195, 80, 0)');
+        trailGrad.addColorStop(1, 'rgba(255, 240, 165, 0.85)');
         ctx.fillStyle = trailGrad;
-        ctx.fillRect(dirSign > 0 ? sx - 26 : sx, b.y - 2, 26, 4);
+        ctx.fillRect(dirSign > 0 ? sx - 30 : sx, b.y - 2, 30, 4);
 
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(sx - 4, b.y - 1.8, 8, 3.6);
+        ctx.fillRect(sx - 4.5, b.y - 2, 9, 4);
     });
 }
 
@@ -2576,8 +2577,13 @@ function update() {
     worldTime++;
 
     if (recoilOffset > 0) {
-        recoilOffset = Math.max(0, recoilOffset - 1.65);
+        recoilOffset = Math.max(0, recoilOffset - 1.85);
     }
+
+    shakeX *= 0.65;
+    shakeY *= 0.65;
+    if (Math.abs(shakeX) < 0.08) shakeX = 0;
+    if (Math.abs(shakeY) < 0.08) shakeY = 0;
 
     if (isReloading) {
         reloadTimer--;
@@ -2760,6 +2766,9 @@ function update() {
 function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
     drawSkyAndMoon();
     drawBackgroundForest();
 
@@ -2793,6 +2802,19 @@ function render() {
     drawDrizzle();
 
     bushesFront.forEach(drawBush);
+
+    // Лёгкое тёплое освещение леса от дульной вспышки
+    if (muzzleFlash > 0) {
+        const flashX = (player.x - cameraX) + (player.dir === 1 ? player.width + 24 : -24);
+        const flashY = player.y + 39;
+        const envLight = ctx.createRadialGradient(flashX, flashY, 6, flashX, flashY, 195);
+        envLight.addColorStop(0, `rgba(255, 205, 110, ${(muzzleFlash / 5) * 0.16})`);
+        envLight.addColorStop(1, 'rgba(255, 180, 70, 0)');
+        ctx.fillStyle = envLight;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    ctx.restore();
 }
 
 function gameLoop() {
