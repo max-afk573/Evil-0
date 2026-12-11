@@ -421,8 +421,8 @@
 
         <div class="re-middle-area">
             <div class="re-notes-panel" id="re-notes-panel">
-                <div style="color:#93c5fd; font-weight:bold; margin-bottom:8px;">ЗАПИСКА ИЗ ЛЕСА</div>
-                <p>Тропа уходит вглубь тёмного леса, пересекает лесную реку по старому мосту и тянется дальше. В сундуке у начала пути лежит кружка, а в сумке — пистолет (12+1 в патроннике) и коробка патронов 9мм.</p>
+                <div style="color:#93c5fd; font-weight:bold; margin-bottom:8px;">ЗАПИСКА ИЗ САРАЯ</div>
+                <p>Ты очнулся в старом сарае на окраине тёмного леса. Выйди за порог, держись тропы мимо сундука и перейди реку по старому мосту. В сумке — пистолет (12+1 в патроннике) и коробка патронов 9мм.</p>
             </div>
 
             <div class="re-command-menu" id="re-command-menu">
@@ -502,7 +502,6 @@ function playGunSound(type) {
 
     if (type === 'shoot') {
         if (noiseBuffer) {
-            // 1. Жёсткий пороховой хлопок с яркой атакой
             const blast = audioCtx.createBufferSource();
             blast.buffer = noiseBuffer;
             blast.playbackRate.setValueAtTime(1.05 * pitchJitter, now);
@@ -523,7 +522,6 @@ function playGunSound(type) {
             blast.start(now);
             blast.stop(now + 0.14);
 
-            // 2. Объёмное лесное отражение
             const tail = audioCtx.createBufferSource();
             tail.buffer = noiseBuffer;
             tail.playbackRate.setValueAtTime(0.82 * pitchJitter, now + 0.03);
@@ -545,7 +543,6 @@ function playGunSound(type) {
             tail.stop(now + 0.44);
         }
 
-        // 3. Плотный басовый удар
         const punchOsc = audioCtx.createOscillator();
         const punchGain = audioCtx.createGain();
         punchOsc.type = 'sine';
@@ -558,7 +555,6 @@ function playGunSound(type) {
         punchOsc.start(now);
         punchOsc.stop(now + 0.13);
 
-        // 4. Металлический щелчок затвора
         const snapOsc = audioCtx.createOscillator();
         const snapGain = audioCtx.createGain();
         snapOsc.type = 'triangle';
@@ -650,6 +646,15 @@ const WORLD_WIDTH = 3400;
 const GROUND_Y = 455;
 const WATER_SURFACE_Y = 478;
 const GRAVITY = 0.65;
+
+// Зона сарая на месте спавна Итана
+const shed = {
+    x: 95,
+    width: 260,
+    topY: 222,
+    doorStartX: 282,
+    doorEndX: 344
+};
 
 // Параметры пистолета в стиле Resident Evil 2 (12 в магазине + 1 в патроннике)
 const MAGAZINE_SIZE = 12;
@@ -770,8 +775,10 @@ let muzzleFlash = 0;
 // Атмосферные лесные светлячки и дождинки
 const fireflies = [];
 for (let i = 0; i < 48; i++) {
+    const fx = Math.random() * WORLD_WIDTH;
+    if (fx >= shed.x - 10 && fx <= shed.x + shed.width + 10) continue;
     fireflies.push({
-        x: Math.random() * WORLD_WIDTH,
+        x: fx,
         y: 195 + Math.random() * 235,
         r: 1.1 + Math.random() * 1.9,
         phase: Math.random() * Math.PI * 2,
@@ -790,9 +797,9 @@ for (let i = 0; i < 42; i++) {
     });
 }
 
-// Персонаж (увеличенный и детализированный Итан Уинтерс)
+// Персонаж спавнится внутри сарая
 const player = {
-    x: 220,
+    x: 185,
     y: GROUND_Y - 92,
     width: 44,
     height: 92,
@@ -805,6 +812,11 @@ const player = {
     idleTimer: 0,
     isMoving: false
 };
+
+function isPlayerInsideShed() {
+    const center = player.x + player.width / 2;
+    return center >= shed.x && center <= shed.x + shed.width;
+}
 
 function showFeedback(text, duration = 65) {
     actionFeedbackText = text;
@@ -1103,7 +1115,7 @@ function switchToFileTab() {
     combineSourceSlot = null;
     gridFrame.style.display = 'none';
     notesPanel.classList.add('open');
-    descBox.textContent = 'Заметка из лесной экспедиции.';
+    descBox.textContent = 'Заметка из сарая.';
 }
 
 bagBtn.addEventListener('click', () => toggleBag());
@@ -1313,7 +1325,7 @@ btnChest.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagO
 btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(false); });
 btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) shootPistol(); });
 
-// Генерация объектов леса
+// Генерация объектов леса (с учётом зоны сарая)
 const backgroundTrees = [];
 const midTrees = [];
 const mainTrees = [];
@@ -1326,6 +1338,10 @@ function isNearRiver(x, margin = 65) {
     return x > river.startX - margin && x < river.endX + margin;
 }
 
+function isNearShed(x, margin = 52) {
+    return x > shed.x - margin && x < shed.x + shed.width + margin;
+}
+
 for (let x = -140; x < WORLD_WIDTH + 260; x += 44) {
     backgroundTrees.push({
         x: x + Math.sin(x * 1.7) * 14,
@@ -1335,7 +1351,7 @@ for (let x = -140; x < WORLD_WIDTH + 260; x += 44) {
 }
 
 for (let x = 20; x < WORLD_WIDTH - 20; x += 95) {
-    if (isNearRiver(x, 85)) continue;
+    if (isNearRiver(x, 85) || isNearShed(x, 45)) continue;
     midTrees.push({
         x: x + Math.cos(x * 1.3) * 18,
         trunkH: 105 + (Math.abs(Math.sin(x * 7.13)) * 48),
@@ -1348,7 +1364,7 @@ let cursorX = 50;
 let idx = 0;
 
 while (cursorX < WORLD_WIDTH - 70) {
-    if (!isNearRiver(cursorX, 82)) {
+    if (!isNearRiver(cursorX, 82) && !isNearShed(cursorX, 55)) {
         const type = treeTypes[idx % treeTypes.length];
         const scale = 0.88 + (Math.abs(Math.sin(cursorX * 0.13)) * 0.36);
         const crownTopY = GROUND_Y - (type === 'spruce' ? 245 : type === 'birch' ? 205 : 185) * scale;
@@ -1385,7 +1401,7 @@ for (let i = 0; i < 24; i++) {
 
 const logPositions = [360, 890, 1240, 2020, 2680];
 logPositions.forEach((lx, i) => {
-    if (!isNearRiver(lx, 100)) {
+    if (!isNearRiver(lx, 100) && !isNearShed(lx, 40)) {
         logs.push({
             x: lx,
             width: 95 + (i % 2) * 30,
@@ -1396,7 +1412,7 @@ logPositions.forEach((lx, i) => {
 });
 
 [430, 1080, 1930, 2440].forEach(sx => {
-    if (!isNearRiver(sx, 85)) {
+    if (!isNearRiver(sx, 85) && !isNearShed(sx, 40)) {
         stumps.push({ x: sx, width: 28, height: 18 });
     }
 });
@@ -1404,7 +1420,7 @@ logPositions.forEach((lx, i) => {
 for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 110) {
     const offset = Math.sin(bx) * 35;
     const finalX = bx + offset;
-    if (isNearRiver(finalX, 85)) continue;
+    if (isNearRiver(finalX, 85) || isNearShed(finalX, 45)) continue;
 
     const bushObj = {
         x: finalX,
@@ -1517,6 +1533,127 @@ function drawBackgroundForest() {
     }
 }
 
+// --- ОТРИСОВКА САРАЯ (ЗОНА СПАВНА ИТОНА) ---
+function drawShedBack() {
+    const sx = shed.x - cameraX;
+    if (sx + shed.width < -120 || sx > canvas.width + 120) return;
+
+    const wallTopY = shed.topY + 26;
+    const wallH = GROUND_Y - wallTopY;
+
+    // Внутренняя тёмная стена сарая с досками
+    ctx.fillStyle = '#1b130d';
+    ctx.fillRect(sx, wallTopY, shed.width, wallH);
+
+    for (let px = sx; px < sx + shed.width; px += 16) {
+        ctx.fillStyle = ((px / 16) % 2 === 0) ? '#261b12' : '#21170f';
+        ctx.fillRect(px + 1, wallTopY, 14, wallH);
+        ctx.fillStyle = '#140e09';
+        ctx.fillRect(px + 15, wallTopY, 1, wallH);
+    }
+
+    // Небольшое окно с переплётом и лунным светом внутри сарая
+    const winX = sx + 48;
+    const winY = wallTopY + 34;
+    const winW = 54;
+    const winH = 44;
+
+    const winGlow = ctx.createLinearGradient(winX, winY, winX + 35, GROUND_Y);
+    winGlow.addColorStop(0, 'rgba(195, 225, 215, 0.14)');
+    winGlow.addColorStop(1, 'rgba(195, 225, 215, 0)');
+    ctx.fillStyle = winGlow;
+    ctx.beginPath();
+    ctx.moveTo(winX, winY);
+    ctx.lineTo(winX + winW, winY);
+    ctx.lineTo(winX + winW + 45, GROUND_Y);
+    ctx.lineTo(winX - 15, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#162622';
+    ctx.fillRect(winX, winY, winW, winH);
+    ctx.strokeStyle = '#4a3423';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(winX, winY, winW, winH);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(winX + winW / 2, winY);
+    ctx.lineTo(winX + winW / 2, winY + winH);
+    ctx.moveTo(winX, winY + winH / 2);
+    ctx.lineTo(winX + winW, winY + winH / 2);
+    ctx.stroke();
+
+    // Полка и старые ящики у левой стены
+    ctx.fillStyle = '#3b291c';
+    ctx.fillRect(sx + 12, wallTopY + 18, 86, 5);
+    ctx.fillStyle = '#2d1f15';
+    ctx.fillRect(sx + 18, wallTopY + 6, 16, 12);
+    ctx.fillStyle = '#573d29';
+    ctx.fillRect(sx + 42, wallTopY + 8, 12, 10);
+
+    ctx.fillStyle = '#473121';
+    ctx.fillRect(sx + 14, GROUND_Y - 22, 34, 22);
+    ctx.strokeStyle = '#24170e';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(sx + 14, GROUND_Y - 22, 34, 22);
+
+    // Тёплый подвесной фонарь под потолком сарая
+    const lampX = sx + 142;
+    const lampY = wallTopY + 16;
+    const flicker = 0.95 + Math.sin(worldTime * 0.12) * 0.05;
+
+    const shedLampGlow = ctx.createRadialGradient(lampX, lampY + 8, 4, lampX, lampY + 12, 135 * flicker);
+    shedLampGlow.addColorStop(0, 'rgba(255, 200, 110, 0.24)');
+    shedLampGlow.addColorStop(1, 'rgba(255, 200, 110, 0)');
+    ctx.fillStyle = shedLampGlow;
+    ctx.beginPath();
+    ctx.arc(lampX, lampY + 12, 135 * flicker, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#262b29';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(lampX, wallTopY);
+    ctx.lineTo(lampX, lampY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffe299';
+    ctx.fillRect(lampX - 4, lampY, 8, 10);
+    ctx.fillStyle = '#262b29';
+    ctx.fillRect(lampX - 6, lampY - 2, 12, 3);
+
+    // Деревянный настил пола внутри сарая
+    ctx.fillStyle = '#3d2a1c';
+    ctx.fillRect(sx - 4, GROUND_Y - 4, shed.width + 8, 6);
+    ctx.fillStyle = '#543b28';
+    ctx.fillRect(sx - 4, GROUND_Y - 4, shed.width + 8, 2);
+
+    // Опорные балки и крыша сарая (с открытым проёмом справа в лес)
+    ctx.fillStyle = '#382619';
+    ctx.fillRect(sx - 6, wallTopY - 4, 10, wallH + 4);
+    ctx.fillRect(sx + shed.doorStartX - cameraX - 6, wallTopY - 4, 8, wallH + 4);
+
+    // Распахнутая дверь у правого края проёма
+    const doorPivotX = sx + shed.doorEndX - cameraX;
+    ctx.fillStyle = '#4a3322';
+    ctx.fillRect(doorPivotX, wallTopY + 16, 12, wallH - 16);
+    ctx.strokeStyle = '#24170e';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(doorPivotX, wallTopY + 16, 12, wallH - 16);
+
+    // Двускатная крыша сарая
+    ctx.fillStyle = '#2b1d13';
+    ctx.beginPath();
+    ctx.moveTo(sx - 18, wallTopY + 2);
+    ctx.lineTo(sx + shed.width * 0.5, shed.topY);
+    ctx.lineTo(sx + shed.width + 18, wallTopY + 2);
+    ctx.lineTo(sx + shed.width + 12, wallTopY + 12);
+    ctx.lineTo(sx + shed.width * 0.5, shed.topY + 11);
+    ctx.lineTo(sx - 12, wallTopY + 12);
+    ctx.closePath();
+    ctx.fill();
+}
+
 function drawFireflies() {
     fireflies.forEach(f => {
         const sx = f.x - cameraX;
@@ -1531,6 +1668,7 @@ function drawFireflies() {
 
 function drawFallingLeaves() {
     fallingLeaves.forEach(lf => {
+        if (lf.x >= shed.x - 10 && lf.x <= shed.x + shed.width + 10) return;
         const sx = lf.x - cameraX;
         if (sx < -20 || sx > canvas.width + 20) return;
         ctx.save();
@@ -1545,6 +1683,7 @@ function drawFallingLeaves() {
 }
 
 function drawDrizzle() {
+    if (isPlayerInsideShed()) return;
     ctx.strokeStyle = 'rgba(185, 215, 210, 0.14)';
     ctx.lineWidth = 1;
     drizzleDrops.forEach(d => {
@@ -2060,6 +2199,7 @@ function drawGround() {
     const startBlade = Math.floor(cameraX / 25) * 25;
     for (let gx = startBlade; gx < cameraX + canvas.width + 25; gx += 25) {
         if (gx > river.startX - 8 && gx < river.endX + 8) continue;
+        if (gx > shed.x && gx < shed.x + shed.width) continue;
         const sx = gx - cameraX;
         ctx.fillRect(sx, GROUND_Y - 4, 2, 5);
         ctx.fillRect(sx + 7, GROUND_Y - 6, 2, 7);
@@ -2148,7 +2288,6 @@ function drawEthanHD() {
     ctx.ellipse(centerX, supportY + 2, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Направленный луч наплечного фонаря
     ctx.save();
     ctx.translate(centerX + player.dir * 12, baseY - 64 + bodyBob);
     ctx.scale(player.dir, 1);
@@ -2226,7 +2365,6 @@ function drawEthanHD() {
 
     const hipY = -36;
 
-    // 1. Дальняя рука
     ctx.save();
     ctx.translate(hasPistol ? 2 : -1, shoulderY);
     ctx.rotate(leftArmAngle);
@@ -2247,13 +2385,9 @@ function drawEthanHD() {
     }
     ctx.restore();
 
-    // 2. Дальняя нога
     drawDetailedLeg(-1, hipY, -legSwing, false);
-
-    // 3. Ближняя нога
     drawDetailedLeg(1, hipY, legSwing, true);
 
-    // 4. Торс + голова с аккуратными волосами
     ctx.save();
     ctx.translate(0, hipY);
     ctx.rotate(torsoTilt - (hasPistol ? recoilOffset * 0.0045 : 0));
@@ -2367,7 +2501,6 @@ function drawEthanHD() {
 
     ctx.restore();
 
-    // 5. Ближняя рука с пистолетом или кружкой
     ctx.save();
     ctx.translate(shoulderX, shoulderY);
     ctx.rotate(frontArmAngle);
@@ -2728,7 +2861,9 @@ function update() {
         player.onGround = false;
     }
 
-    if (player.x < 30) player.x = 30;
+    // Левая стена сарая ограничивает движение Итана слева
+    const leftBound = shed.x + 8;
+    if (player.x < leftBound) player.x = leftBound;
     if (player.x > WORLD_WIDTH - player.width - 30) player.x = WORLD_WIDTH - player.width - 30;
 
     if (player.isMoving && player.onGround) {
@@ -2756,7 +2891,7 @@ function update() {
         promptEl.style.display = 'none';
     }
 
-    const targetCamX = player.x - canvas.width * 0.4;
+    const targetCamX = player.x - canvas.width * 0.36;
     cameraX += (targetCamX - cameraX) * 0.1;
     cameraX = Math.max(0, Math.min(cameraX, WORLD_WIDTH - canvas.width));
 
@@ -2790,6 +2925,7 @@ function render() {
 
     drawRiverAndBridgeBack();
     drawGround();
+    drawShedBack();
     drawBridgeLanterns();
     drawBridgeDeckAndFrontRail();
 
@@ -2803,7 +2939,6 @@ function render() {
 
     bushesFront.forEach(drawBush);
 
-    // Лёгкое тёплое освещение леса от дульной вспышки
     if (muzzleFlash > 0) {
         const flashX = (player.x - cameraX) + (player.dir === 1 ? player.width + 24 : -24);
         const flashY = player.y + 39;
