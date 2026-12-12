@@ -708,6 +708,16 @@ const shed = {
     eaveY: 244
 };
 
+// Огромный шикарный деревянный дом рядом с сараем
+const grandHouse = {
+    x: 425,
+    width: 390,
+    ridgeY: 96,
+    eaveY: 196,
+    chimneyX: 718,
+    chimneyTopY: 54
+};
+
 // Параметры пистолета в стиле Resident Evil 2 (12 в магазине + 1 в патроннике)
 const MAGAZINE_SIZE = 12;
 const TACTICAL_RELOAD_DURATION = 56;
@@ -727,7 +737,7 @@ let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
 
-// Гильзы, магазин, искры, дым, щепа, точки-выбоины от пуль и холодный пар дыхания
+// Гильзы, магазин, искры, дым, щепа, точки-выбоины от пуль, дым из трубы и холодный пар дыхания
 const casings = [];
 let droppedMag = null;
 const sparks = [];
@@ -735,7 +745,9 @@ const smokePuffs = [];
 const splinters = [];
 const bulletImpacts = [];
 const breathClouds = [];
+const chimneySmoke = [];
 let breathCooldown = 35;
+let chimneySmokeCooldown = 16;
 
 // Замёрзшая река и деревянный мост в зимнем лесу
 const river = {
@@ -873,6 +885,20 @@ function spawnColdBreath(bodyBob = 0) {
             maxLife: 72
         });
     }
+}
+
+function spawnChimneySmoke() {
+    chimneySmoke.push({
+        x: grandHouse.chimneyX + (Math.random() - 0.5) * 10,
+        y: grandHouse.chimneyTopY - 2,
+        vx: -0.25 + (Math.random() - 0.5) * 0.25,
+        vy: -0.58 - Math.random() * 0.32,
+        r: 5 + Math.random() * 3,
+        grow: 0.16 + Math.random() * 0.08,
+        maxAlpha: 0.2,
+        life: 115 + Math.floor(Math.random() * 35),
+        maxLife: 150
+    });
 }
 
 function showFeedback(text, duration = 65) {
@@ -1419,7 +1445,7 @@ btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(
 btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(false); });
 btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); wakeAudioChannel(); if (!isBagOpen) shootPistol(); });
 
-// Генерация объектов зимнего леса (с учётом зоны сарая)
+// Генерация объектов зимнего леса (с учётом сарая и огромного деревянного дома)
 const backgroundTrees = [];
 const midTrees = [];
 const mainTrees = [];
@@ -1436,6 +1462,14 @@ function isNearShed(x, margin = 64) {
     return x > shed.x - margin && x < shed.x + shed.width + margin;
 }
 
+function isNearGrandHouse(x, margin = 84) {
+    return x > grandHouse.x - margin && x < grandHouse.x + grandHouse.width + margin;
+}
+
+function isBlockedByStructures(x, margin = 60) {
+    return isNearShed(x, margin) || isNearGrandHouse(x, margin + 20);
+}
+
 for (let x = -140; x < WORLD_WIDTH + 260; x += 44) {
     backgroundTrees.push({
         x: x + Math.sin(x * 1.7) * 14,
@@ -1445,7 +1479,7 @@ for (let x = -140; x < WORLD_WIDTH + 260; x += 44) {
 }
 
 for (let x = 20; x < WORLD_WIDTH - 20; x += 95) {
-    if (isNearRiver(x, 85) || isNearShed(x, 56)) continue;
+    if (isNearRiver(x, 85) || isBlockedByStructures(x, 56)) continue;
     midTrees.push({
         x: x + Math.cos(x * 1.3) * 18,
         trunkH: 105 + (Math.abs(Math.sin(x * 7.13)) * 48),
@@ -1458,7 +1492,7 @@ let cursorX = 50;
 let idx = 0;
 
 while (cursorX < WORLD_WIDTH - 70) {
-    if (!isNearRiver(cursorX, 82) && !isNearShed(cursorX, 66)) {
+    if (!isNearRiver(cursorX, 82) && !isBlockedByStructures(cursorX, 66)) {
         const type = treeTypes[idx % treeTypes.length];
         const scale = 0.88 + (Math.abs(Math.sin(cursorX * 0.13)) * 0.36);
         const crownTopY = GROUND_Y - (type === 'spruce' ? 245 : type === 'birch' ? 205 : 185) * scale;
@@ -1476,7 +1510,7 @@ while (cursorX < WORLD_WIDTH - 70) {
 
 const logPositions = [395, 890, 1240, 2020, 2680];
 logPositions.forEach((lx, i) => {
-    if (!isNearRiver(lx, 100) && !isNearShed(lx, 45)) {
+    if (!isNearRiver(lx, 100) && !isBlockedByStructures(lx, 55)) {
         logs.push({
             x: lx,
             width: 95 + (i % 2) * 30,
@@ -1487,7 +1521,7 @@ logPositions.forEach((lx, i) => {
 });
 
 [430, 1080, 1930, 2440].forEach(sx => {
-    if (!isNearRiver(sx, 85) && !isNearShed(sx, 45)) {
+    if (!isNearRiver(sx, 85) && !isBlockedByStructures(sx, 50)) {
         stumps.push({ x: sx, width: 28, height: 18 });
     }
 });
@@ -1495,7 +1529,7 @@ logPositions.forEach((lx, i) => {
 for (let bx = 60; bx < WORLD_WIDTH - 60; bx += 110) {
     const offset = Math.sin(bx) * 35;
     const finalX = bx + offset;
-    if (isNearRiver(finalX, 85) || isNearShed(finalX, 55)) continue;
+    if (isNearRiver(finalX, 85) || isBlockedByStructures(finalX, 60)) continue;
 
     const bushObj = {
         x: finalX,
@@ -1615,6 +1649,364 @@ function drawBackgroundForest() {
         ctx.ellipse(bandX, GROUND_Y - 22 - i * 14, 150, 14, 0, 0, Math.PI * 2);
         ctx.fill();
     }
+}
+
+// --- ОГРОМНЫЙ ШИКАРНЫЙ ДЕРЕВЯННЫЙ ДОМ РЯДОМ С САРАЕМ ---
+function drawGrandWoodenHouse() {
+    const hx = grandHouse.x - cameraX;
+    const hw = grandHouse.width;
+    if (hx + hw < -260 || hx > canvas.width + 260) return;
+
+    const eaveY = grandHouse.eaveY;
+    const ridgeY = grandHouse.ridgeY;
+    const midX = hx + hw * 0.5;
+    const plinthH = 18;
+    const wallBottomY = GROUND_Y - plinthH;
+    const wallH = wallBottomY - eaveY;
+    const chimX = grandHouse.chimneyX - cameraX;
+
+    // Мягкая тень у основания дома на снегу
+    ctx.fillStyle = 'rgba(6, 13, 20, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(midX, GROUND_Y + 4, hw * 0.54, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Каменный дымоход позади ската крыши
+    ctx.fillStyle = '#333b42';
+    ctx.fillRect(chimX - 18, grandHouse.chimneyTopY, 36, eaveY - grandHouse.chimneyTopY + 35);
+    ctx.fillStyle = '#47525c';
+    ctx.fillRect(chimX - 15, grandHouse.chimneyTopY + 4, 12, eaveY - grandHouse.chimneyTopY + 28);
+    ctx.fillStyle = '#242a30';
+    ctx.fillRect(chimX + 5, grandHouse.chimneyTopY + 4, 11, eaveY - grandHouse.chimneyTopY + 28);
+
+    // Кладка кирпичиков/камней на трубе
+    ctx.strokeStyle = '#1b2024';
+    ctx.lineWidth = 1.2;
+    for (let cy = grandHouse.chimneyTopY + 12; cy < eaveY + 10; cy += 10) {
+        ctx.beginPath();
+        ctx.moveTo(chimX - 18, cy);
+        ctx.lineTo(chimX + 18, cy);
+        ctx.stroke();
+    }
+
+    // Колпак дымохода и снег на нём
+    ctx.fillStyle = '#1c2126';
+    ctx.fillRect(chimX - 22, grandHouse.chimneyTopY - 4, 44, 6);
+    ctx.fillStyle = '#dcebf5';
+    ctx.fillRect(chimX - 21, grandHouse.chimneyTopY - 7, 42, 4);
+
+    // Фронтонный треугольник чердака за основным скатом
+    ctx.fillStyle = '#3d2718';
+    ctx.beginPath();
+    ctx.moveTo(hx + 8, eaveY);
+    ctx.lineTo(midX, ridgeY + 6);
+    ctx.lineTo(hx + hw - 8, eaveY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Каменный цоколь дома
+    ctx.fillStyle = '#273038';
+    ctx.fillRect(hx - 4, wallBottomY, hw + 8, plinthH);
+    ctx.fillStyle = '#394550';
+    for (let bx = hx; bx < hx + hw - 16; bx += 26) {
+        ctx.fillRect(bx + 2, wallBottomY + 3, 20, 5);
+        ctx.fillRect(bx + 12, wallBottomY + 10, 20, 5);
+    }
+    ctx.fillStyle = '#d4e5f0';
+    ctx.fillRect(hx - 6, GROUND_Y - 2, hw + 12, 3);
+
+    // Тёплый брус фасада дома с тёмными швами и подсветкой от окон
+    const beamColors = ['#694328', '#5c3a21', '#734a2d', '#54341d', '#633f25'];
+    const beamH = 12;
+    let bRow = 0;
+    for (let by = eaveY; by < wallBottomY; by += beamH) {
+        const h = Math.min(beamH, wallBottomY - by);
+        ctx.fillStyle = beamColors[bRow % beamColors.length];
+        ctx.fillRect(hx, by, hw, h);
+
+        // Верхний блик на каждом бревне/брусе
+        ctx.fillStyle = 'rgba(235, 195, 155, 0.14)';
+        ctx.fillRect(hx, by, hw, 2);
+
+        // Тёмный шов между брусьями
+        ctx.fillStyle = '#26160c';
+        ctx.fillRect(hx, by + h - 1.5, hw, 1.5);
+        bRow++;
+    }
+
+    // Вертикальные декоративные колонны/пилястры по углам и центру
+    const drawTimberPost = (px) => {
+        ctx.fillStyle = '#3b2414';
+        ctx.fillRect(px - 6, eaveY, 12, wallH);
+        ctx.fillStyle = '#52331d';
+        ctx.fillRect(px - 4, eaveY, 4, wallH);
+        // Угловые скобы/накладки
+        ctx.fillStyle = '#24292e';
+        ctx.fillRect(px - 7, eaveY + 6, 14, 3);
+        ctx.fillRect(px - 7, wallBottomY - 9, 14, 3);
+    };
+    drawTimberPost(hx + 6);
+    drawTimberPost(hx + hw - 6);
+    drawTimberPost(hx + 114);
+    drawTimberPost(hx + hw - 114);
+
+    // Горизонтальный пояс между этажами с резными консолями
+    ctx.fillStyle = '#382213';
+    ctx.fillRect(hx - 2, eaveY + 66, hw + 4, 7);
+    ctx.fillStyle = '#c8dceb';
+    ctx.fillRect(hx - 2, eaveY + 65, hw + 4, 2.5);
+
+    [hx + 46, hx + 114, hx + hw - 114, hx + hw - 46].forEach(bx => {
+        ctx.fillStyle = '#2e1b0f';
+        ctx.beginPath();
+        ctx.moveTo(bx - 5, eaveY + 73);
+        ctx.lineTo(bx + 5, eaveY + 73);
+        ctx.lineTo(bx + 2, eaveY + 84);
+        ctx.lineTo(bx - 2, eaveY + 84);
+        ctx.closePath();
+        ctx.fill();
+    });
+
+    // Вспомогательная функция отрисовки красивого окна с тёплым светом и переплётом
+    const drawHouseWindow = (wx, wy, ww, wh, arched = false) => {
+        const flicker = 0.96 + Math.sin(worldTime * 0.09 + wx * 0.05) * 0.04;
+        const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 6, wx + ww / 2, wy + wh / 2, ww * 1.65 * flicker);
+        glow.addColorStop(0, 'rgba(255, 196, 102, 0.34)');
+        glow.addColorStop(0.55, 'rgba(255, 165, 65, 0.11)');
+        glow.addColorStop(1, 'rgba(255, 165, 65, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(wx + ww / 2, wy + wh / 2, ww * 1.65 * flicker, 0, Math.PI * 2);
+        ctx.fill();
+
+        const winGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+        winGrad.addColorStop(0, '#ffe49e');
+        winGrad.addColorStop(0.65, '#f5b041');
+        winGrad.addColorStop(1, '#c87d20');
+        ctx.fillStyle = winGrad;
+
+        ctx.beginPath();
+        if (arched) {
+            const r = ww / 2;
+            ctx.arc(wx + r, wy + r, r, Math.PI, 0);
+            ctx.lineTo(wx + ww, wy + wh);
+            ctx.lineTo(wx, wy + wh);
+        } else {
+            ctx.rect(wx, wy, ww, wh);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Мягкий блик стекла
+        ctx.fillStyle = 'rgba(255, 252, 232, 0.32)';
+        ctx.beginPath();
+        ctx.moveTo(wx + 4, wy + wh - 4);
+        ctx.lineTo(wx + ww * 0.48, wy + 4);
+        ctx.lineTo(wx + ww * 0.65, wy + 4);
+        ctx.lineTo(wx + ww * 0.2, wy + wh - 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Резная рама и переплёт
+        ctx.strokeStyle = '#2d1a0e';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        if (arched) {
+            const r = ww / 2;
+            ctx.arc(wx + r, wy + r, r, Math.PI, 0);
+            ctx.lineTo(wx + ww, wy + wh);
+            ctx.lineTo(wx, wy + wh);
+        } else {
+            ctx.rect(wx, wy, ww, wh);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(wx + ww / 2, wy);
+        ctx.lineTo(wx + ww / 2, wy + wh);
+        ctx.moveTo(wx, wy + wh / 2);
+        ctx.lineTo(wx + ww, wy + wh / 2);
+        ctx.stroke();
+
+        // Подоконник и шапка снега
+        ctx.fillStyle = '#4a2e19';
+        ctx.fillRect(wx - 5, wy + wh, ww + 10, 5);
+        ctx.fillStyle = '#dcebf5';
+        ctx.fillRect(wx - 4, wy + wh - 1, ww + 8, 3);
+    };
+
+    // Арочное окно чердака
+    drawHouseWindow(midX - 24, eaveY - 46, 48, 38, true);
+
+    // Верхние окна
+    drawHouseWindow(hx + 34, eaveY + 16, 44, 40, false);
+    drawHouseWindow(hx + hw - 78, eaveY + 16, 44, 40, false);
+
+    // Нижние окна по бокам от парадного входа
+    drawHouseWindow(hx + 34, eaveY + 94, 46, 52, false);
+    drawHouseWindow(hx + hw - 80, eaveY + 94, 46, 52, false);
+
+    // Поленница дров у левого крыла дома
+    const pileX = hx + 92;
+    const pileY = wallBottomY;
+    ctx.fillStyle = '#2b190d';
+    ctx.fillRect(pileX, pileY - 24, 30, 24);
+    for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+            const lx = pileX + 3 + col * 6.5;
+            const ly = pileY - 4 - row * 5.2;
+            ctx.fillStyle = (row + col) % 2 === 0 ? '#7a5438' : '#5e3f28';
+            ctx.beginPath();
+            ctx.arc(lx + 2.5, ly, 2.7, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    ctx.fillStyle = '#d7e7f2';
+    ctx.fillRect(pileX - 1, pileY - 26, 32, 3);
+
+    // Парадная двустворчатая деревянная дверь по центру
+    const doorW = 54;
+    const doorH = 74;
+    const doorX = midX - doorW / 2;
+    const doorY = wallBottomY - doorH;
+
+    ctx.fillStyle = '#26150b';
+    ctx.fillRect(doorX - 4, doorY - 4, doorW + 8, doorH + 4);
+
+    ctx.fillStyle = '#4e2f19';
+    ctx.fillRect(doorX, doorY, doorW, doorH);
+
+    // Филёнки и тёплое окошко в двери
+    ctx.strokeStyle = '#2c180c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(midX, doorY);
+    ctx.lineTo(midX, doorY + doorH);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffd57e';
+    ctx.fillRect(doorX + 7, doorY + 10, 14, 18);
+    ctx.fillRect(midX + 6, doorY + 10, 14, 18);
+    ctx.strokeRect(doorX + 7, doorY + 10, 14, 18);
+    ctx.strokeRect(midX + 6, doorY + 10, 14, 18);
+
+    ctx.fillStyle = '#3a2110';
+    ctx.fillRect(doorX + 7, doorY + 35, 14, 28);
+    ctx.fillRect(midX + 6, doorY + 35, 14, 28);
+
+    // Латунные ручки
+    ctx.fillStyle = '#e5b84b';
+    ctx.beginPath();
+    ctx.arc(midX - 5, doorY + 42, 2.2, 0, Math.PI * 2);
+    ctx.arc(midX + 5, doorY + 42, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Козырёк над входом с фонарём
+    const canopyY = doorY - 12;
+    ctx.fillStyle = '#2d1a0e';
+    ctx.beginPath();
+    ctx.moveTo(doorX - 16, canopyY);
+    ctx.lineTo(midX, canopyY - 18);
+    ctx.lineTo(doorX + doorW + 16, canopyY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#dcebf5';
+    ctx.beginPath();
+    ctx.moveTo(doorX - 17, canopyY - 1);
+    ctx.lineTo(midX, canopyY - 21);
+    ctx.lineTo(doorX + doorW + 17, canopyY - 1);
+    ctx.lineTo(doorX + doorW + 14, canopyY + 2);
+    ctx.lineTo(midX, canopyY - 15);
+    ctx.lineTo(doorX - 14, canopyY + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Настенный фонарь у входа
+    const lanternX = doorX + doorW + 14;
+    const lanternY = doorY + 14;
+    const lGlow = ctx.createRadialGradient(lanternX, lanternY + 4, 2, lanternX, lanternY + 4, 72);
+    lGlow.addColorStop(0, 'rgba(255, 205, 115, 0.35)');
+    lGlow.addColorStop(1, 'rgba(255, 205, 115, 0)');
+    ctx.fillStyle = lGlow;
+    ctx.beginPath();
+    ctx.arc(lanternX, lanternY + 4, 72, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#22272c';
+    ctx.fillRect(lanternX - 4, lanternY, 8, 11);
+    ctx.fillStyle = '#ffe599';
+    ctx.fillRect(lanternX - 2.5, lanternY + 2, 5, 7);
+    ctx.fillStyle = '#22272c';
+    ctx.fillRect(lanternX - 6, lanternY - 2, 12, 3);
+
+    // Крыльцо и ступеньки к двери
+    const porchW = doorW + 34;
+    const porchX = midX - porchW / 2;
+    ctx.fillStyle = '#3d2515';
+    ctx.fillRect(porchX, wallBottomY, porchW, 7);
+    ctx.fillStyle = '#29180d';
+    ctx.fillRect(porchX - 5, wallBottomY + 7, porchW + 10, 6);
+    ctx.fillRect(porchX - 10, wallBottomY + 13, porchW + 20, 5);
+
+    ctx.fillStyle = '#d7e7f2';
+    ctx.fillRect(porchX - 6, wallBottomY + 6, porchW + 12, 2.5);
+    ctx.fillRect(porchX - 11, wallBottomY + 12, porchW + 22, 2.5);
+
+    // Огромная двускатная крыша дома с толстой шапкой снега
+    const overhang = 28;
+    const roofLeftX = hx - overhang;
+    const roofRightX = hx + hw + overhang;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(hx, eaveY);
+    ctx.lineTo(midX, ridgeY + 14);
+    ctx.lineTo(hx + hw, eaveY);
+    ctx.lineTo(hx + hw, eaveY + 16);
+    ctx.lineTo(midX, ridgeY + 24);
+    ctx.lineTo(hx, eaveY + 16);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#3b2414';
+    ctx.beginPath();
+    ctx.moveTo(roofLeftX, eaveY + 4);
+    ctx.lineTo(midX, ridgeY + 2);
+    ctx.lineTo(roofRightX, eaveY + 4);
+    ctx.lineTo(roofRightX - 5, eaveY + 12);
+    ctx.lineTo(midX, ridgeY + 12);
+    ctx.lineTo(roofLeftX + 5, eaveY + 12);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#23292e';
+    ctx.beginPath();
+    ctx.moveTo(roofLeftX - 4, eaveY + 2);
+    ctx.lineTo(midX, ridgeY - 6);
+    ctx.lineTo(roofRightX + 4, eaveY + 2);
+    ctx.lineTo(roofRightX, eaveY + 9);
+    ctx.lineTo(midX, ridgeY + 3);
+    ctx.lineTo(roofLeftX, eaveY + 9);
+    ctx.closePath();
+    ctx.fill();
+
+    // Снежная шапка на крыше
+    ctx.fillStyle = '#e0eef8';
+    ctx.beginPath();
+    ctx.moveTo(roofLeftX - 2, eaveY);
+    ctx.lineTo(midX, ridgeY - 12);
+    ctx.lineTo(roofRightX + 2, eaveY);
+    ctx.lineTo(roofRightX - 3, eaveY + 6);
+    ctx.lineTo(midX, ridgeY - 3);
+    ctx.lineTo(roofLeftX + 3, eaveY + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#b6cde0';
+    ctx.fillRect(midX - 28, ridgeY - 13, 56, 5);
 }
 
 // --- САРАЙ В ЗИМНЕМ ЛЕСУ (БЕЗ ДВЕРИ И БЕЗ ДВЕРНОГО ПРОЁМА) ---
@@ -2833,6 +3225,18 @@ function drawCasingsAndDroppedMag() {
 }
 
 function drawSmokeAndSparks() {
+    chimneySmoke.forEach(p => {
+        const sx = p.x - cameraX;
+        if (sx < -90 || sx > canvas.width + 90) return;
+        const ratio = Math.max(0, p.life / p.maxLife);
+        const envelope = Math.sin(Math.min(1, 1 - ratio) * Math.PI);
+        const alpha = Math.max(0, p.maxAlpha * (0.25 + 0.75 * envelope) * ratio);
+        ctx.fillStyle = `rgba(218, 232, 242, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
     smokePuffs.forEach(p => {
         const sx = p.x - cameraX;
         if (sx < -30 || sx > canvas.width + 30) return;
@@ -2889,6 +3293,12 @@ function update() {
     if (isBagOpen) return;
     worldTime++;
 
+    chimneySmokeCooldown--;
+    if (chimneySmokeCooldown <= 0) {
+        spawnChimneySmoke();
+        chimneySmokeCooldown = 18;
+    }
+
     if (recoilOffset > 0) {
         recoilOffset = Math.max(0, recoilOffset - 1.85);
     }
@@ -2937,6 +3347,15 @@ function update() {
         p.r += 0.22;
         p.life--;
         if (p.life <= 0) smokePuffs.splice(i, 1);
+    }
+
+    for (let i = chimneySmoke.length - 1; i >= 0; i--) {
+        const p = chimneySmoke[i];
+        p.x += p.vx + Math.sin(worldTime * 0.025 + i) * 0.16;
+        p.y += p.vy;
+        p.r += p.grow;
+        p.life--;
+        if (p.life <= 0) chimneySmoke.splice(i, 1);
     }
 
     for (let i = breathClouds.length - 1; i >= 0; i--) {
@@ -3125,6 +3544,7 @@ function render() {
 
     drawFrozenRiverAndBridgeBack();
     drawGround();
+    drawGrandWoodenHouse();
     drawShedBack();
     drawBridgeLanterns();
     drawBridgeDeckAndFrontRail();
