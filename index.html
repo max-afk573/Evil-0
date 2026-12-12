@@ -508,7 +508,6 @@ function wakeAudioChannel() {
 
     const resumePromise = audioCtx.state !== 'running' ? audioCtx.resume() : Promise.resolve();
 
-    // Короткий бесшумный импульс на нулевом усилении будит аудиопоток браузера заранее
     try {
         const silentOsc = audioCtx.createOscillator();
         const silentGain = audioCtx.createGain();
@@ -728,13 +727,15 @@ let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
 
-// Гильзы, магазин, искры, дым, щепа и точки-выбоины от пуль
+// Гильзы, магазин, искры, дым, щепа, точки-выбоины от пуль и холодный пар дыхания
 const casings = [];
 let droppedMag = null;
 const sparks = [];
 const smokePuffs = [];
 const splinters = [];
 const bulletImpacts = [];
+const breathClouds = [];
+let breathCooldown = 35;
 
 // Замёрзшая река и деревянный мост в зимнем лесу
 const river = {
@@ -850,6 +851,28 @@ const player = {
 function isPlayerInsideShed() {
     const center = player.x + player.width / 2;
     return center >= shed.x - 12 && center <= shed.x + shed.width + 12;
+}
+
+function spawnColdBreath(bodyBob = 0) {
+    if (isPlayerInsideShed()) return;
+
+    const mouthX = player.x + player.width / 2 + player.dir * 12;
+    const mouthY = player.y + player.height - 76 + bodyBob;
+    const puffsCount = player.isMoving ? 3 : 4;
+
+    for (let i = 0; i < puffsCount; i++) {
+        breathClouds.push({
+            x: mouthX + player.dir * (i * 3.5),
+            y: mouthY + (Math.random() - 0.5) * 2.5,
+            vx: player.dir * (0.45 + Math.random() * 0.45 + (player.isMoving ? 0.25 : 0)),
+            vy: -0.22 - Math.random() * 0.28,
+            r: 2.2 + i * 1.2 + Math.random() * 1.2,
+            grow: 0.14 + Math.random() * 0.1,
+            maxAlpha: 0.24 - i * 0.035,
+            life: 48 + i * 10 + Math.floor(Math.random() * 14),
+            maxLife: 72
+        });
+    }
 }
 
 function showFeedback(text, duration = 65) {
@@ -2829,6 +2852,20 @@ function drawSmokeAndSparks() {
     });
 }
 
+function drawColdBreath() {
+    breathClouds.forEach(b => {
+        const sx = b.x - cameraX;
+        if (sx < -60 || sx > canvas.width + 60) return;
+        const ratio = Math.max(0, b.life / b.maxLife);
+        const envelope = Math.sin(Math.min(1, 1 - ratio) * Math.PI);
+        const alpha = Math.max(0, b.maxAlpha * (0.35 + 0.65 * envelope) * ratio);
+        ctx.fillStyle = `rgba(220, 238, 250, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
 function drawBullets() {
     bullets.forEach(b => {
         const sx = b.x - cameraX;
@@ -2900,6 +2937,17 @@ function update() {
         p.r += 0.22;
         p.life--;
         if (p.life <= 0) smokePuffs.splice(i, 1);
+    }
+
+    for (let i = breathClouds.length - 1; i >= 0; i--) {
+        const b = breathClouds[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        b.vx *= 0.985;
+        b.vy -= 0.0025;
+        b.r += b.grow;
+        b.life--;
+        if (b.life <= 0) breathClouds.splice(i, 1);
     }
 
     for (let i = splinters.length - 1; i >= 0; i--) {
@@ -3014,6 +3062,19 @@ function update() {
         player.idleTimer += 0.06;
     }
 
+    if (!isPlayerInsideShed()) {
+        breathCooldown--;
+        if (breathCooldown <= 0) {
+            const currentBob = player.isMoving && player.onGround
+                ? Math.abs(Math.cos(player.walkCycle)) * 3.2
+                : Math.sin(player.idleTimer) * 1.1;
+            spawnColdBreath(currentBob);
+            breathCooldown = player.isMoving ? 95 : 135;
+        }
+    } else {
+        breathCooldown = 25;
+    }
+
     for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
         b.x += b.vx;
@@ -3070,6 +3131,7 @@ function render() {
 
     drawCasingsAndDroppedMag();
     drawEthanHD();
+    drawColdBreath();
     drawSplinters();
     drawSmokeAndSparks();
     drawBullets();
