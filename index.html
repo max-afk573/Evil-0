@@ -100,7 +100,7 @@
             top: 44px;
             left: 50%;
             transform: translateX(-50%);
-            background: rgba(12, 20, 26, 0.9);
+            background: rgba(12, 20, 26, 0.92);
             border: 1px solid #536e7d;
             padding: 5px 12px;
             border-radius: 6px;
@@ -120,6 +120,131 @@
             pointer-events: none;
             text-shadow: 1px 1px 2px #000;
             z-index: 10;
+        }
+
+        /* Оверлей осмотра комнат внутри дома */
+        #house-interior-overlay {
+            display: none;
+            position: absolute;
+            inset: 38px 16px 36px 16px;
+            background: rgba(8, 12, 18, 0.94);
+            border: 2px solid #5c4028;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9);
+            z-index: 18;
+            padding: 12px 16px;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        #house-interior-overlay.open {
+            display: flex;
+        }
+        .house-top-controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid #384956;
+            padding-bottom: 8px;
+        }
+        .house-floor-tabs {
+            display: flex;
+            gap: 6px;
+        }
+        .house-btn {
+            background: #1b2631;
+            border: 1.5px solid #5b7285;
+            color: #dbe8f0;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 5px 11px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .house-btn:hover {
+            background: #283847;
+            border-color: #93c5fd;
+        }
+        .house-btn.active {
+            background: #7c4a21;
+            border-color: #f5b041;
+            color: #fff8e7;
+        }
+        .house-btn.turn-btn {
+            background: #173b54;
+            border-color: #38bdf8;
+            color: #e0f2fe;
+        }
+        .house-btn.turn-btn:hover {
+            background: #1e4e70;
+        }
+        .house-btn.exit-btn {
+            background: #3b1921;
+            border-color: #e11d48;
+            color: #ffe4e6;
+        }
+        .house-main-grid {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1.15fr 1fr;
+            gap: 14px;
+            padding: 10px 0;
+            min-height: 0;
+        }
+        #housePlanCanvas {
+            width: 100%;
+            height: 100%;
+            background: #0c1219;
+            border: 1.5px solid #3c4f5e;
+            border-radius: 4px;
+        }
+        .house-room-details {
+            background: rgba(16, 24, 34, 0.9);
+            border: 1.5px solid #3c4f5e;
+            border-radius: 4px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow-y: auto;
+        }
+        .house-room-title {
+            color: #fbd38d;
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+        .house-view-dir {
+            color: #7dd3fc;
+            font-size: 11.5px;
+            margin-bottom: 8px;
+        }
+        .house-room-desc {
+            color: #dbe8f0;
+            font-size: 12px;
+            line-height: 1.45;
+            margin-bottom: 8px;
+        }
+        .house-room-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .room-pill-btn {
+            background: #131c26;
+            border: 1px solid #496073;
+            color: #cbd5e1;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 11px;
+            padding: 4px 8px;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .room-pill-btn.active {
+            background: #274059;
+            border-color: #60a5fa;
+            color: #ffffff;
         }
 
         /* Оверлей сумки в стиле RE2 */
@@ -408,8 +533,38 @@
         </div>
     </div>
 
-    <div id="controls-hint">A/D — идти | W/Space — прыжок | F — выстрел | R — перезарядка | I — сумка</div>
+    <div id="controls-hint">A/D — идти | W/Space — прыжок | E — войти в дом | F — выстрел | R — перезарядка | I — сумка</div>
     <div id="prompt"></div>
+
+    <!-- Интерактивный осмотр комнат внутри дома по чертежам -->
+    <div id="house-interior-overlay">
+        <div class="house-top-controls">
+            <div class="house-floor-tabs">
+                <button class="house-btn active" id="btn-floor-1" type="button">1 ЭТАЖ</button>
+                <button class="house-btn" id="btn-floor-2" type="button">2 ЭТАЖ</button>
+                <button class="house-btn" id="btn-floor-3" type="button">ПОДВАЛ</button>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="house-btn turn-btn" id="btn-turn-view" type="button">↻ РАЗВЕРНУТЬСЯ (Q)</button>
+                <button class="house-btn exit-btn" id="btn-exit-house" type="button">ВЫЙТИ НА УЛИЦУ</button>
+            </div>
+        </div>
+
+        <div class="house-main-grid">
+            <canvas id="housePlanCanvas" width="440" height="295"></canvas>
+            <div class="house-room-details">
+                <div>
+                    <div class="house-room-title" id="room-title">КОРИДОР // 1 ЭТАЖ</div>
+                    <div class="house-view-dir" id="room-view-dir">Взгляд: ВГЛУБЬ КОМНАТ</div>
+                    <div class="house-room-desc" id="room-desc"></div>
+                </div>
+                <div>
+                    <div style="font-size:11px; color:#94a3b8; margin-bottom:5px;">Выбрать комнату на этаже:</div>
+                    <div class="house-room-pills" id="room-pills"></div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Инвентарь в стиле Resident Evil 2 -->
     <div id="re-inventory-modal">
@@ -465,6 +620,7 @@
         <div class="touch-btn" id="btn-right">▶</div>
     </div>
     <div class="touch-group" id="touch-right-group">
+        <div class="touch-btn action-btn" id="btn-door">ДОМ</div>
         <div class="touch-btn action-btn" id="btn-reload">ПЕРЕЗАРЯДКА</div>
         <div class="touch-btn action-btn" id="btn-fire">ВЫСТРЕЛ</div>
         <div class="touch-btn" id="btn-jump">▲</div>
@@ -488,6 +644,273 @@ const notesPanel = document.getElementById('re-notes-panel');
 const tabItem = document.getElementById('tab-item');
 const tabFile = document.getElementById('tab-file');
 const tabClose = document.getElementById('tab-close');
+
+const houseOverlay = document.getElementById('house-interior-overlay');
+const housePlanCanvas = document.getElementById('housePlanCanvas');
+const hpCtx = housePlanCanvas.getContext('2d');
+const btnFloor1 = document.getElementById('btn-floor-1');
+const btnFloor2 = document.getElementById('btn-floor-2');
+const btnFloor3 = document.getElementById('btn-floor-3');
+const btnTurnView = document.getElementById('btn-turn-view');
+const btnExitHouse = document.getElementById('btn-exit-house');
+const roomTitleEl = document.getElementById('room-title');
+const roomViewDirEl = document.getElementById('room-view-dir');
+const roomDescEl = document.getElementById('room-desc');
+const roomPillsEl = document.getElementById('room-pills');
+
+// --- ПЛАНИРОВКА ДОМА ПО ЧЕРТЕЖАМ ---
+const HOUSE_FLOORS = {
+    1: {
+        label: '1 ЭТАЖ',
+        defaultRoom: 'corridor',
+        rooms: [
+            {
+                id: 'corridor',
+                name: 'Коридор',
+                x: 0.36, y: 0.62, w: 0.16, h: 0.38,
+                forwardDesc: 'Узкий коридор ведёт вглубь первого этажа: впереди виден проход со ступеньками вверх, слева — спальня, справа — просторная гостиная.',
+                turnedDesc: 'Ты развернулся к входной двери: за ней морозный лес, снег и старый сарай неподалёку.'
+            },
+            {
+                id: 'stairs_1',
+                name: 'Проход к лестнице',
+                x: 0.36, y: 0, w: 0.16, h: 0.62,
+                forwardDesc: 'Центральный проход между левым крылом и гостиной. В дальнем конце видны ступеньки на 2-й этаж.',
+                turnedDesc: 'Развернувшись назад, ты видишь входной коридор и боковые двери в жилые комнаты.'
+            },
+            {
+                id: 'bedroom',
+                name: 'Спальня',
+                x: 0, y: 0.48, w: 0.36, h: 0.52,
+                forwardDesc: 'Тихая спальня в левой части первого этажа. У стены стоит кровать и тумба, за окном — зимняя темень.',
+                turnedDesc: 'Развернувшись к выходу из спальни, ты смотришь в сторону коридора и центральной части этажа.'
+            },
+            {
+                id: 'bath',
+                name: 'Ванная',
+                x: 0, y: 0.28, w: 0.36, h: 0.20,
+                forwardDesc: 'Небольшая ванная комната между кухней и спальней. Холодный кафель и тусклый свет лампы.',
+                turnedDesc: 'Развернувшись спиной к раковине, ты смотришь в сторону прохода и коридора.'
+            },
+            {
+                id: 'kitchen',
+                name: 'Кухня',
+                x: 0, y: 0, w: 0.36, h: 0.28,
+                forwardDesc: 'Кухня в дальнем левом углу: плита, шкафчики и посуда. Отсюда тянет лёгким теплом.',
+                turnedDesc: 'Развернувшись от плиты, ты видишь проход к ванной, спальне и лестничному пролёту.'
+            },
+            {
+                id: 'living',
+                name: 'Гостиная',
+                x: 0.52, y: 0, w: 0.48, h: 1.0,
+                forwardDesc: 'Большая гостиная во всю правую сторону 1-го этажа. Простор, кресла и высокий потолок.',
+                turnedDesc: 'Развернувшись в другую сторону гостиной, ты видишь перегородку, ведущую к коридору и лестнице.'
+            }
+        ]
+    },
+    2: {
+        label: '2 ЭТАЖ',
+        defaultRoom: 'gun_room',
+        rooms: [
+            {
+                id: 'storage',
+                name: 'Хранилище для запасов на зиму',
+                x: 0, y: 0, w: 0.44, h: 0.34,
+                forwardDesc: 'Хранилище для запасов на зиму: ящики, банки с консервацией и тёплые припасы на морозы.',
+                turnedDesc: 'Развернувшись от полок с припасами, ты смотришь на проход в сторону прачечной и лестницы.'
+            },
+            {
+                id: 'laundry',
+                name: 'Прачечная',
+                x: 0.58, y: 0, w: 0.42, h: 0.34,
+                forwardDesc: 'Прачечная в правом дальнем углу 2-го этажа: сушилки, корзины с бельём и тихий гул.',
+                turnedDesc: 'Развернувшись в другую сторону прачечной, ты видишь дверь в сторону лестничной площадки.'
+            },
+            {
+                id: 'gun_room',
+                name: 'Комната с ружьём',
+                x: 0, y: 0.34, w: 0.44, h: 0.66,
+                forwardDesc: 'Комната с ружьём! На стене висит охотничье ружьё — важная находка для выживания в Evil: Zero.',
+                turnedDesc: 'Развернувшись от стены с ружьём, ты осматриваешь дверь наружу и проход к другим комнатам 2-го этажа.'
+            },
+            {
+                id: 'upper_hall',
+                name: 'Лестница и зал 2 этажа',
+                x: 0.44, y: 0.34, w: 0.56, h: 0.66,
+                forwardDesc: 'Просторный холл 2-го этажа со ступеньками (справа на чертеже) и проходами в комнату с ружьём и прачечную.',
+                turnedDesc: 'Развернувшись в обратную сторону, ты смотришь к хранилищу для запасов на зиму и дальней стене.'
+            }
+        ]
+    },
+    3: {
+        label: 'ПОДВАЛ',
+        defaultRoom: 'basement',
+        rooms: [
+            {
+                id: 'basement',
+                name: 'Подвал',
+                x: 0.08, y: 0.08, w: 0.84, h: 0.84,
+                forwardDesc: 'Сырой подвал (3-й уровень плана): справа видны ступеньки, впереди — густая тень и сырые стены.',
+                turnedDesc: 'Развернувшись в другую сторону подвала, ты смотришь на ступеньки наверх и дальний угол с тенями.'
+            }
+        ]
+    }
+};
+
+let isInsideHouse = false;
+let currentFloor = 1;
+let currentRoomId = 'corridor';
+let viewTurned = false;
+
+function getCurrentFloorData() {
+    return HOUSE_FLOORS[currentFloor];
+}
+
+function getCurrentRoomData() {
+    const floorData = getCurrentFloorData();
+    return floorData.rooms.find(r => r.id === currentRoomId) || floorData.rooms[0];
+}
+
+function renderHouseInterior() {
+    const floorData = getCurrentFloorData();
+    const room = getCurrentRoomData();
+
+    btnFloor1.classList.toggle('active', currentFloor === 1);
+    btnFloor2.classList.toggle('active', currentFloor === 2);
+    btnFloor3.classList.toggle('active', currentFloor === 3);
+
+    roomTitleEl.textContent = `${room.name.toUpperCase()} // ${floorData.label}`;
+    roomViewDirEl.textContent = viewTurned
+        ? 'Взгляд: РАЗВЕРНУТО (В ДРУГУЮ СТОРОНУ)'
+        : 'Взгляд: ПРЯМО (ВГЛУБЬ КОМНАТЫ)';
+    roomDescEl.textContent = viewTurned ? room.turnedDesc : room.forwardDesc;
+
+    roomPillsEl.innerHTML = '';
+    floorData.rooms.forEach(r => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'room-pill-btn' + (r.id === room.id ? ' active' : '');
+        pill.textContent = r.name;
+        pill.addEventListener('click', () => {
+            currentRoomId = r.id;
+            renderHouseInterior();
+        });
+        roomPillsEl.appendChild(pill);
+    });
+
+    // Отрисовка мини-плана этажа с учётом разворота
+    const pw = housePlanCanvas.width;
+    const ph = housePlanCanvas.height;
+    hpCtx.clearRect(0, 0, pw, ph);
+
+    const padX = 26;
+    const padY = 20;
+    const boxW = pw - padX * 2;
+    const boxH = ph - padY * 2;
+
+    hpCtx.save();
+    if (viewTurned) {
+        hpCtx.translate(pw, ph);
+        hpCtx.scale(-1, -1);
+    }
+
+    hpCtx.fillStyle = '#111a24';
+    hpCtx.fillRect(padX, padY, boxW, boxH);
+
+    floorData.rooms.forEach(r => {
+        const rx = padX + r.x * boxW;
+        const ry = padY + r.y * boxH;
+        const rw = r.w * boxW;
+        const rh = r.h * boxH;
+
+        const isSel = r.id === room.id;
+        hpCtx.fillStyle = isSel ? 'rgba(245, 176, 65, 0.24)' : 'rgba(30, 46, 64, 0.55)';
+        hpCtx.fillRect(rx, ry, rw, rh);
+
+        hpCtx.strokeStyle = isSel ? '#fbbf24' : '#7a92a6';
+        hpCtx.lineWidth = isSel ? 2.4 : 1.3;
+        hpCtx.strokeRect(rx, ry, rw, rh);
+
+        // Подпись комнаты (если развёрнуто — разворачиваем текст обратно, чтобы легко читался)
+        hpCtx.save();
+        const cx = rx + rw / 2;
+        const cy = ry + rh / 2;
+        hpCtx.translate(cx, cy);
+        if (viewTurned) {
+            hpCtx.scale(-1, -1);
+        }
+        hpCtx.fillStyle = isSel ? '#fef08a' : '#cbd5e1';
+        hpCtx.font = 'bold 10px "Courier New", monospace';
+        hpCtx.textAlign = 'center';
+        hpCtx.textBaseline = 'middle';
+        const shortName = r.name.length > 20 ? r.name.slice(0, 18) + '…' : r.name;
+        hpCtx.fillText(shortName, 0, 0);
+        hpCtx.restore();
+    });
+
+    // Ступеньки на планах (как на чертежах)
+    if (currentFloor === 1) {
+        const sx = padX + 0.40 * boxW;
+        const sy = padY + 6;
+        hpCtx.strokeStyle = '#93c5fd';
+        hpCtx.lineWidth = 1.5;
+        for (let i = 0; i < 4; i++) {
+            hpCtx.strokeRect(sx, sy + i * 6, 26, 6);
+        }
+    } else if (currentFloor === 2) {
+        const sx = padX + 0.76 * boxW;
+        const sy = padY + 0.56 * boxH;
+        hpCtx.strokeStyle = '#93c5fd';
+        hpCtx.lineWidth = 1.5;
+        for (let i = 0; i < 3; i++) {
+            hpCtx.strokeRect(sx + i * 11, sy, 11, 26);
+        }
+    } else if (currentFloor === 3) {
+        const sx = padX + 0.74 * boxW;
+        const sy = padY + 0.45 * boxH;
+        hpCtx.strokeStyle = '#93c5fd';
+        hpCtx.lineWidth = 1.5;
+        for (let i = 0; i < 3; i++) {
+            hpCtx.strokeRect(sx + i * 11, sy, 11, 28);
+        }
+    }
+
+    hpCtx.restore();
+}
+
+function enterHouse() {
+    if (isBagOpen) toggleBag(false);
+    isInsideHouse = true;
+    currentFloor = 1;
+    currentRoomId = HOUSE_FLOORS[1].defaultRoom;
+    viewTurned = false;
+    keys.left = false;
+    keys.right = false;
+    houseOverlay.classList.add('open');
+    renderHouseInterior();
+}
+
+function exitHouse() {
+    isInsideHouse = false;
+    houseOverlay.classList.remove('open');
+}
+
+function selectHouseFloor(floorNum) {
+    currentFloor = floorNum;
+    currentRoomId = HOUSE_FLOORS[floorNum].defaultRoom;
+    renderHouseInterior();
+}
+
+function turnHouseView() {
+    viewTurned = !viewTurned;
+    renderHouseInterior();
+}
+
+btnFloor1.addEventListener('click', () => selectHouseFloor(1));
+btnFloor2.addEventListener('click', () => selectHouseFloor(2));
+btnFloor3.addEventListener('click', () => selectHouseFloor(3));
+btnTurnView.addEventListener('click', turnHouseView);
+btnExitHouse.addEventListener('click', exitHouse);
 
 // --- ЗВУК ВЫСТРЕЛА, ПЕРЕЗАРЯДКИ И ПОПАДАНИЙ (WEB AUDIO API) ---
 let audioCtx = null;
@@ -865,8 +1288,14 @@ function isPlayerInsideShed() {
     return center >= shed.x - 12 && center <= shed.x + shed.width + 12;
 }
 
+function isNearHouseDoor() {
+    const center = player.x + player.width / 2;
+    const doorCenter = grandHouse.x + grandHouse.width / 2;
+    return Math.abs(center - doorCenter) <= 68 && player.onGround;
+}
+
 function spawnColdBreath(bodyBob = 0) {
-    if (isPlayerInsideShed()) return;
+    if (isPlayerInsideShed() || isInsideHouse) return;
 
     const mouthX = player.x + player.width / 2 + player.dir * 12;
     const mouthY = player.y + player.height - 76 + bodyBob;
@@ -1395,10 +1824,23 @@ renderBagGrid();
 const keys = { left: false, right: false };
 
 function triggerJump() {
-    if (isBagOpen) return;
+    if (isBagOpen || isInsideHouse) return;
     if (player.onGround) {
         player.vy = player.jumpForce;
         player.onGround = false;
+    }
+}
+
+function handleDoorInteraction() {
+    if (isBagOpen) return;
+    if (isInsideHouse) {
+        exitHouse();
+        return;
+    }
+    if (isNearHouseDoor()) {
+        enterHouse();
+    } else {
+        showFeedback('Подойдите к двери деревянного дома, чтобы войти', 45);
     }
 }
 
@@ -1411,11 +1853,32 @@ window.addEventListener('keydown', (e) => {
     }
     if (isBagOpen) return;
 
+    if (isInsideHouse) {
+        if (e.code === 'KeyQ' || e.code === 'KeyR') {
+            e.preventDefault();
+            turnHouseView();
+        } else if (e.code === 'Escape' || e.code === 'KeyE' || e.code === 'Enter') {
+            e.preventDefault();
+            exitHouse();
+        } else if (e.code === 'Digit1') {
+            selectHouseFloor(1);
+        } else if (e.code === 'Digit2') {
+            selectHouseFloor(2);
+        } else if (e.code === 'Digit3') {
+            selectHouseFloor(3);
+        }
+        return;
+    }
+
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
         triggerJump();
+    }
+    if (e.code === 'KeyE' || e.code === 'Enter') {
+        e.preventDefault();
+        handleDoorInteraction();
     }
     if (e.code === 'KeyF') {
         shootPistol();
@@ -1434,16 +1897,18 @@ window.addEventListener('keyup', (e) => {
 const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
 const btnJump = document.getElementById('btn-jump');
+const btnDoor = document.getElementById('btn-door');
 const btnReload = document.getElementById('btn-reload');
 const btnFire = document.getElementById('btn-fire');
 
-btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) keys.left = true; });
+btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen && !isInsideHouse) keys.left = true; });
 btnLeft.addEventListener('touchend', (e) => { e.preventDefault(); keys.left = false; });
-btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) keys.right = true; });
+btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen && !isInsideHouse) keys.right = true; });
 btnRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
 btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
-btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(false); });
-btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); wakeAudioChannel(); if (!isBagOpen) shootPistol(); });
+btnDoor.addEventListener('touchstart', (e) => { e.preventDefault(); handleDoorInteraction(); });
+btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen && !isInsideHouse) startReload(false); });
+btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); wakeAudioChannel(); if (!isBagOpen && !isInsideHouse) shootPistol(); });
 
 // Генерация объектов зимнего леса (с учётом сарая и огромного деревянного дома)
 const backgroundTrees = [];
@@ -1665,13 +2130,11 @@ function drawGrandWoodenHouse() {
     const wallH = wallBottomY - eaveY;
     const chimX = grandHouse.chimneyX - cameraX;
 
-    // Мягкая тень у основания дома на снегу
     ctx.fillStyle = 'rgba(6, 13, 20, 0.55)';
     ctx.beginPath();
     ctx.ellipse(midX, GROUND_Y + 4, hw * 0.54, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Каменный дымоход позади ската крыши
     ctx.fillStyle = '#333b42';
     ctx.fillRect(chimX - 18, grandHouse.chimneyTopY, 36, eaveY - grandHouse.chimneyTopY + 35);
     ctx.fillStyle = '#47525c';
@@ -1679,7 +2142,6 @@ function drawGrandWoodenHouse() {
     ctx.fillStyle = '#242a30';
     ctx.fillRect(chimX + 5, grandHouse.chimneyTopY + 4, 11, eaveY - grandHouse.chimneyTopY + 28);
 
-    // Кладка кирпичиков/камней на трубе
     ctx.strokeStyle = '#1b2024';
     ctx.lineWidth = 1.2;
     for (let cy = grandHouse.chimneyTopY + 12; cy < eaveY + 10; cy += 10) {
@@ -1689,13 +2151,11 @@ function drawGrandWoodenHouse() {
         ctx.stroke();
     }
 
-    // Колпак дымохода и снег на нём
     ctx.fillStyle = '#1c2126';
     ctx.fillRect(chimX - 22, grandHouse.chimneyTopY - 4, 44, 6);
     ctx.fillStyle = '#dcebf5';
     ctx.fillRect(chimX - 21, grandHouse.chimneyTopY - 7, 42, 4);
 
-    // Фронтонный треугольник чердака за основным скатом
     ctx.fillStyle = '#3d2718';
     ctx.beginPath();
     ctx.moveTo(hx + 8, eaveY);
@@ -1704,7 +2164,6 @@ function drawGrandWoodenHouse() {
     ctx.closePath();
     ctx.fill();
 
-    // Каменный цоколь дома
     ctx.fillStyle = '#273038';
     ctx.fillRect(hx - 4, wallBottomY, hw + 8, plinthH);
     ctx.fillStyle = '#394550';
@@ -1715,7 +2174,6 @@ function drawGrandWoodenHouse() {
     ctx.fillStyle = '#d4e5f0';
     ctx.fillRect(hx - 6, GROUND_Y - 2, hw + 12, 3);
 
-    // Тёплый брус фасада дома с тёмными швами и подсветкой от окон
     const beamColors = ['#694328', '#5c3a21', '#734a2d', '#54341d', '#633f25'];
     const beamH = 12;
     let bRow = 0;
@@ -1724,23 +2182,19 @@ function drawGrandWoodenHouse() {
         ctx.fillStyle = beamColors[bRow % beamColors.length];
         ctx.fillRect(hx, by, hw, h);
 
-        // Верхний блик на каждом бревне/брусе
         ctx.fillStyle = 'rgba(235, 195, 155, 0.14)';
         ctx.fillRect(hx, by, hw, 2);
 
-        // Тёмный шов между брусьями
         ctx.fillStyle = '#26160c';
         ctx.fillRect(hx, by + h - 1.5, hw, 1.5);
         bRow++;
     }
 
-    // Вертикальные декоративные колонны/пилястры по углам и центру
     const drawTimberPost = (px) => {
         ctx.fillStyle = '#3b2414';
         ctx.fillRect(px - 6, eaveY, 12, wallH);
         ctx.fillStyle = '#52331d';
         ctx.fillRect(px - 4, eaveY, 4, wallH);
-        // Угловые скобы/накладки
         ctx.fillStyle = '#24292e';
         ctx.fillRect(px - 7, eaveY + 6, 14, 3);
         ctx.fillRect(px - 7, wallBottomY - 9, 14, 3);
@@ -1750,7 +2204,6 @@ function drawGrandWoodenHouse() {
     drawTimberPost(hx + 114);
     drawTimberPost(hx + hw - 114);
 
-    // Горизонтальный пояс между этажами с резными консолями
     ctx.fillStyle = '#382213';
     ctx.fillRect(hx - 2, eaveY + 66, hw + 4, 7);
     ctx.fillStyle = '#c8dceb';
@@ -1767,7 +2220,6 @@ function drawGrandWoodenHouse() {
         ctx.fill();
     });
 
-    // Вспомогательная функция отрисовки красивого окна с тёплым светом и переплётом
     const drawHouseWindow = (wx, wy, ww, wh, arched = false) => {
         const flicker = 0.96 + Math.sin(worldTime * 0.09 + wx * 0.05) * 0.04;
         const glow = ctx.createRadialGradient(wx + ww / 2, wy + wh / 2, 6, wx + ww / 2, wy + wh / 2, ww * 1.65 * flicker);
@@ -1797,7 +2249,6 @@ function drawGrandWoodenHouse() {
         ctx.closePath();
         ctx.fill();
 
-        // Мягкий блик стекла
         ctx.fillStyle = 'rgba(255, 252, 232, 0.32)';
         ctx.beginPath();
         ctx.moveTo(wx + 4, wy + wh - 4);
@@ -1807,7 +2258,6 @@ function drawGrandWoodenHouse() {
         ctx.closePath();
         ctx.fill();
 
-        // Резная рама и переплёт
         ctx.strokeStyle = '#2d1a0e';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -1830,25 +2280,18 @@ function drawGrandWoodenHouse() {
         ctx.lineTo(wx + ww, wy + wh / 2);
         ctx.stroke();
 
-        // Подоконник и шапка снега
         ctx.fillStyle = '#4a2e19';
         ctx.fillRect(wx - 5, wy + wh, ww + 10, 5);
         ctx.fillStyle = '#dcebf5';
         ctx.fillRect(wx - 4, wy + wh - 1, ww + 8, 3);
     };
 
-    // Арочное окно чердака
     drawHouseWindow(midX - 24, eaveY - 46, 48, 38, true);
-
-    // Верхние окна
     drawHouseWindow(hx + 34, eaveY + 16, 44, 40, false);
     drawHouseWindow(hx + hw - 78, eaveY + 16, 44, 40, false);
-
-    // Нижние окна по бокам от парадного входа
     drawHouseWindow(hx + 34, eaveY + 94, 46, 52, false);
     drawHouseWindow(hx + hw - 80, eaveY + 94, 46, 52, false);
 
-    // Поленница дров у левого крыла дома
     const pileX = hx + 92;
     const pileY = wallBottomY;
     ctx.fillStyle = '#2b190d';
@@ -1866,7 +2309,6 @@ function drawGrandWoodenHouse() {
     ctx.fillStyle = '#d7e7f2';
     ctx.fillRect(pileX - 1, pileY - 26, 32, 3);
 
-    // Парадная двустворчатая деревянная дверь по центру
     const doorW = 54;
     const doorH = 74;
     const doorX = midX - doorW / 2;
@@ -1878,7 +2320,6 @@ function drawGrandWoodenHouse() {
     ctx.fillStyle = '#4e2f19';
     ctx.fillRect(doorX, doorY, doorW, doorH);
 
-    // Филёнки и тёплое окошко в двери
     ctx.strokeStyle = '#2c180c';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1896,14 +2337,12 @@ function drawGrandWoodenHouse() {
     ctx.fillRect(doorX + 7, doorY + 35, 14, 28);
     ctx.fillRect(midX + 6, doorY + 35, 14, 28);
 
-    // Латунные ручки
     ctx.fillStyle = '#e5b84b';
     ctx.beginPath();
     ctx.arc(midX - 5, doorY + 42, 2.2, 0, Math.PI * 2);
     ctx.arc(midX + 5, doorY + 42, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Козырёк над входом с фонарём
     const canopyY = doorY - 12;
     ctx.fillStyle = '#2d1a0e';
     ctx.beginPath();
@@ -1924,7 +2363,6 @@ function drawGrandWoodenHouse() {
     ctx.closePath();
     ctx.fill();
 
-    // Настенный фонарь у входа
     const lanternX = doorX + doorW + 14;
     const lanternY = doorY + 14;
     const lGlow = ctx.createRadialGradient(lanternX, lanternY + 4, 2, lanternX, lanternY + 4, 72);
@@ -1942,7 +2380,6 @@ function drawGrandWoodenHouse() {
     ctx.fillStyle = '#22272c';
     ctx.fillRect(lanternX - 6, lanternY - 2, 12, 3);
 
-    // Крыльцо и ступеньки к двери
     const porchW = doorW + 34;
     const porchX = midX - porchW / 2;
     ctx.fillStyle = '#3d2515';
@@ -1955,7 +2392,6 @@ function drawGrandWoodenHouse() {
     ctx.fillRect(porchX - 6, wallBottomY + 6, porchW + 12, 2.5);
     ctx.fillRect(porchX - 11, wallBottomY + 12, porchW + 22, 2.5);
 
-    // Огромная двускатная крыша дома с толстой шапкой снега
     const overhang = 28;
     const roofLeftX = hx - overhang;
     const roofRightX = hx + hw + overhang;
@@ -1993,7 +2429,6 @@ function drawGrandWoodenHouse() {
     ctx.closePath();
     ctx.fill();
 
-    // Снежная шапка на крыше
     ctx.fillStyle = '#e0eef8';
     ctx.beginPath();
     ctx.moveTo(roofLeftX - 2, eaveY);
@@ -2131,7 +2566,6 @@ function drawShedBack() {
     ctx.fillStyle = '#2a2f2d';
     ctx.fillRect(lampX - 6, lampY - 2, 12, 3);
 
-    // Деревянный пол сарая
     ctx.fillStyle = '#19100a';
     ctx.fillRect(sx - 6, GROUND_Y, shed.width + 12, 10);
 
@@ -2145,7 +2579,6 @@ function drawShedBack() {
         ctx.fillRect(fx, GROUND_Y - 5, 1.5, 6);
     }
 
-    // Точки-повреждения от пуль на стене и полу сарая
     bulletImpacts.forEach(imp => {
         if (imp.target === 'wall') {
             drawBulletDot(sx + imp.nx * shed.width, eaveY + imp.ny * (GROUND_Y - 5 - eaveY), imp.seed);
@@ -2154,12 +2587,10 @@ function drawShedBack() {
         }
     });
 
-    // Угловые опорные столбы сарая
     ctx.fillStyle = '#3b281a';
     ctx.fillRect(sx - 6, eaveY - 2, 11, wallH + 2);
     ctx.fillRect(sx + shed.width - 5, eaveY - 2, 11, wallH + 2);
 
-    // Крыша сарая с шапкой снега
     const overhang = 22;
     const roofLeftX = sx - overhang;
     const roofRightX = sx + shed.width + overhang;
@@ -2239,7 +2670,7 @@ function drawSplinters() {
 }
 
 function drawSnowfall() {
-    if (isPlayerInsideShed()) return;
+    if (isPlayerInsideShed() || isInsideHouse) return;
     snowflakes.forEach(fl => {
         ctx.fillStyle = `rgba(226, 240, 250, ${fl.alpha.toFixed(2)})`;
         ctx.beginPath();
@@ -2593,7 +3024,6 @@ function drawBridgeLanterns() {
     });
 }
 
-// Замёрзшая река (лёд) и опоры моста
 function drawFrozenRiverAndBridgeBack() {
     const rStart = river.startX - cameraX;
     const rEnd = river.endX - cameraX;
@@ -3290,7 +3720,7 @@ function drawBullets() {
 // --- ИГРОВОЙ ЦИКЛ ---
 
 function update() {
-    if (isBagOpen) return;
+    if (isBagOpen || isInsideHouse) return;
     worldTime++;
 
     chimneySmokeCooldown--;
@@ -3507,6 +3937,9 @@ function update() {
     if (actionFeedbackText) {
         promptEl.style.display = 'block';
         promptEl.textContent = actionFeedbackText;
+    } else if (isNearHouseDoor()) {
+        promptEl.style.display = 'block';
+        promptEl.textContent = 'Нажмите E — войти в дом';
     } else {
         promptEl.style.display = 'none';
     }
