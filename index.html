@@ -408,7 +408,7 @@
         </div>
     </div>
 
-    <div id="controls-hint">A/D — идти | W/Space — прыжок | E — сундук | F — выстрел | R — перезарядка | I — сумка</div>
+    <div id="controls-hint">A/D — идти | W/Space — прыжок | F — выстрел | R — перезарядка | I — сумка</div>
     <div id="prompt"></div>
 
     <!-- Инвентарь в стиле Resident Evil 2 -->
@@ -465,7 +465,6 @@
         <div class="touch-btn" id="btn-right">▶</div>
     </div>
     <div class="touch-group" id="touch-right-group">
-        <div class="touch-btn action-btn" id="btn-action">ДЕЙСТВИЕ</div>
         <div class="touch-btn action-btn" id="btn-reload">ПЕРЕЗАРЯДКА</div>
         <div class="touch-btn action-btn" id="btn-fire">ВЫСТРЕЛ</div>
         <div class="touch-btn" id="btn-jump">▲</div>
@@ -512,7 +511,6 @@ function initAudioContext() {
     return audioCtx;
 }
 
-// Прогреваем аудиоконтекст заранее на любом вводе, чтобы первый выстрел не имел задержки
 window.addEventListener('pointerdown', initAudioContext, { passive: true });
 window.addEventListener('keydown', initAudioContext, { passive: true });
 window.addEventListener('touchstart', initAudioContext, { passive: true });
@@ -524,7 +522,6 @@ function playGunSound(type) {
         ctxAudio.resume();
     }
 
-    // Небольшой положительный сдвиг (1.5 мс) гарантирует мгновенную постановку в очередь без кликов
     const now = ctxAudio.currentTime + 0.0015;
     const pitchJitter = 0.95 + Math.random() * 0.1;
 
@@ -684,7 +681,7 @@ function playGunSound(type) {
 // Настройки мира и физики
 const WORLD_WIDTH = 3400;
 const GROUND_Y = 455;
-const WATER_SURFACE_Y = 478;
+const ICE_SURFACE_Y = 478;
 const GRAVITY = 0.65;
 
 // Сарай на месте спавна Итана (без двери и дверного проёма — сплошная дощатая стена)
@@ -722,7 +719,7 @@ const smokePuffs = [];
 const splinters = [];
 const bulletImpacts = [];
 
-// Река и деревянный мост в зимнем лесу
+// Замёрзшая река и деревянный мост в зимнем лесу
 const river = {
     startX: 1510,
     endX: 1770
@@ -799,21 +796,11 @@ function consumeReserveAmmo(amount) {
     return amount - remaining;
 }
 
-// Сундук в зимнем лесу с кружкой
-const chest = {
-    x: 520,
-    y: GROUND_Y - 26,
-    width: 38,
-    height: 26,
-    opened: false,
-    hasMug: true
-};
-
 // Пули и вспышки выстрела
 const bullets = [];
 let muzzleFlash = 0;
 
-// Зимние снежинки (вместо дождя)
+// Зимние снежинки
 const snowflakes = [];
 for (let i = 0; i < 95; i++) {
     snowflakes.push({
@@ -1011,20 +998,6 @@ function drawItemIcon(canvasEl, itemId) {
         cctx.fillStyle = '#b45309';
         cctx.fillRect(36, 21, 3, 3);
         cctx.fillRect(40, 21, 3, 3);
-    } else if (itemId === 'mug') {
-        cctx.strokeStyle = '#e2e8f0';
-        cctx.lineWidth = 3.2;
-        cctx.beginPath();
-        cctx.arc(34, 24, 6.5, -Math.PI * 0.45, Math.PI * 0.45);
-        cctx.stroke();
-
-        cctx.fillStyle = '#f1f5f9';
-        cctx.beginPath();
-        cctx.roundRect(14, 14, 20, 22, 3);
-        cctx.fill();
-
-        cctx.fillStyle = '#3b2416';
-        cctx.fillRect(16, 16, 16, 4);
     }
 }
 
@@ -1191,34 +1164,6 @@ document.getElementById('cmd-check').addEventListener('click', () => {
     descBox.textContent = item.desc;
 });
 
-function addItemToInventory(itemObj) {
-    const emptyIdx = inventory.findIndex(slot => slot === null);
-    if (emptyIdx !== -1) {
-        inventory[emptyIdx] = itemObj;
-        selectedSlot = emptyIdx;
-        equippedSlot = emptyIdx;
-        renderBagGrid();
-        return true;
-    }
-    return false;
-}
-
-function triggerContextualAction() {
-    if (isBagOpen) return;
-    const dist = Math.abs((player.x + player.width / 2) - (chest.x + chest.width / 2));
-    if (dist <= 75 && !chest.opened && chest.hasMug) {
-        const added = addItemToInventory({
-            id: 'mug',
-            name: 'Кружка',
-            desc: 'Керамическая кружка из зимнего сундука. Странная находка посреди снежного леса.'
-        });
-        if (added) {
-            chest.opened = true;
-            chest.hasMug = false;
-        }
-    }
-}
-
 function spawnWoodSplinters(x, y, dirSign, count = 6) {
     for (let i = 0; i < count; i++) {
         splinters.push({
@@ -1329,7 +1274,6 @@ function shootPistol() {
     shakeX = -player.dir * 3.5;
     shakeY = -1.8;
 
-    // Звук выстрела запускаем в самом начале выстрела без задержек
     playGunSound('shoot');
 
     const muzzleX = player.x + (player.dir === 1 ? player.width + 20 : -20);
@@ -1409,9 +1353,6 @@ window.addEventListener('keydown', (e) => {
         e.preventDefault();
         triggerJump();
     }
-    if (e.code === 'KeyE') {
-        triggerContextualAction();
-    }
     if (e.code === 'KeyF') {
         shootPistol();
     }
@@ -1429,7 +1370,6 @@ window.addEventListener('keyup', (e) => {
 const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
 const btnJump = document.getElementById('btn-jump');
-const btnAction = document.getElementById('btn-action');
 const btnReload = document.getElementById('btn-reload');
 const btnFire = document.getElementById('btn-fire');
 
@@ -1438,7 +1378,6 @@ btnLeft.addEventListener('touchend', (e) => { e.preventDefault(); keys.left = fa
 btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) keys.right = true; });
 btnRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
 btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
-btnAction.addEventListener('touchstart', (e) => { e.preventDefault(); triggerContextualAction(); });
 btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(false); });
 btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); initAudioContext(); if (!isBagOpen) shootPistol(); });
 
@@ -1542,14 +1481,14 @@ function getSupportYAt(px, pw) {
     if (onBridgeSpan) {
         return bridge.deckY;
     }
-    const overRiver = center > river.startX && center < river.endX;
-    if (overRiver) {
-        return WATER_SURFACE_Y + 12;
+    const overFrozenRiver = center > river.startX && center < river.endX;
+    if (overFrozenRiver) {
+        return ICE_SURFACE_Y + 4;
     }
     return GROUND_Y;
 }
 
-// --- ФУНКЦИИ ОТРИСОВКИ (ЗИМА) ---
+// --- ФУНКЦИИ ОТРИСОВКИ (ЗИМА И ЛЁД) ---
 
 function drawSkyAndMoon() {
     const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -1828,7 +1767,6 @@ function drawShedBack() {
     ctx.closePath();
     ctx.fill();
 
-    // Снег на крыше сарая
     ctx.fillStyle = '#dcebf5';
     ctx.beginPath();
     ctx.moveTo(roofLeftX - 1, eaveY + 1);
@@ -1936,7 +1874,6 @@ function drawOak(x, scale, hasMushrooms) {
     drawCircle(x + 28 * scale, crownY - 5 * scale, 36 * scale);
     drawCircle(x, crownY - 30 * scale, 40 * scale);
 
-    // Снежные шапки на кроне
     ctx.fillStyle = '#d3e5f2';
     drawCircle(x - 45 * scale, crownY + 2 * scale, 34 * scale);
     drawCircle(x + 45 * scale, crownY + 4 * scale, 32 * scale);
@@ -2139,32 +2076,6 @@ function drawLogs() {
     });
 }
 
-function drawChest() {
-    const sx = chest.x - cameraX;
-    if (sx < -100 || sx > canvas.width + 100) return;
-
-    const sy = chest.y + 2;
-
-    ctx.fillStyle = '#4a3121';
-    ctx.fillRect(sx, sy, chest.width, chest.height);
-
-    if (!chest.opened) {
-        ctx.fillStyle = '#5c3e2a';
-        ctx.fillRect(sx - 1, sy - 4, chest.width + 2, 10);
-        ctx.fillStyle = '#d7e7f2';
-        ctx.fillRect(sx + 2, sy - 5.5, chest.width - 4, 3);
-        ctx.fillStyle = '#c4a456';
-        ctx.fillRect(sx + chest.width / 2 - 4, sy + 4, 8, 8);
-    } else {
-        ctx.fillStyle = '#2b1c12';
-        ctx.fillRect(sx, sy - 6, chest.width, 7);
-    }
-
-    ctx.strokeStyle = '#24170e';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sx, sy, chest.width, chest.height);
-}
-
 function drawBush(bush) {
     const sx = bush.x - cameraX;
     if (sx < -100 || sx > canvas.width + 100) return;
@@ -2206,10 +2117,9 @@ function drawFrostReedsAt(baseX, baseY) {
     ctx.strokeStyle = '#9db8cc';
     ctx.lineWidth = 2;
     for (let i = -2; i <= 2; i++) {
-        const sway = Math.sin(worldTime * 0.04 + i + baseX * 0.02) * 2.5;
         ctx.beginPath();
         ctx.moveTo(baseX + i * 4, baseY);
-        ctx.quadraticCurveTo(baseX + i * 5 + sway * 0.5, baseY - 14, baseX + i * 6 + sway, baseY - 26);
+        ctx.quadraticCurveTo(baseX + i * 5, baseY - 14, baseX + i * 6, baseY - 26);
         ctx.stroke();
     }
 }
@@ -2253,7 +2163,8 @@ function drawBridgeLanterns() {
     });
 }
 
-function drawRiverAndBridgeBack() {
+// Замёрзшая река (лёд) и опоры моста
+function drawFrozenRiverAndBridgeBack() {
     const rStart = river.startX - cameraX;
     const rEnd = river.endX - cameraX;
     const rWidth = rEnd - rStart;
@@ -2263,59 +2174,48 @@ function drawRiverAndBridgeBack() {
     const bridgeBounce = playerOnBridge && player.isMoving ? Math.sin(player.walkCycle * 2) * 1.4 : 0;
 
     if (rEnd > -80 && rStart < canvas.width + 80) {
-        const waterGrad = ctx.createLinearGradient(0, WATER_SURFACE_Y, 0, canvas.height);
-        waterGrad.addColorStop(0, '#183747');
-        waterGrad.addColorStop(0.38, '#0f2330');
-        waterGrad.addColorStop(1, '#071017');
-        ctx.fillStyle = waterGrad;
-        ctx.fillRect(rStart, WATER_SURFACE_Y, rWidth, canvas.height - WATER_SURFACE_Y);
+        const iceGrad = ctx.createLinearGradient(0, ICE_SURFACE_Y, 0, canvas.height);
+        iceGrad.addColorStop(0, '#9fcce6');
+        iceGrad.addColorStop(0.22, '#6fa3c2');
+        iceGrad.addColorStop(0.65, '#3b6885');
+        iceGrad.addColorStop(1, '#1c3547');
+        ctx.fillStyle = iceGrad;
+        ctx.fillRect(rStart, ICE_SURFACE_Y, rWidth, canvas.height - ICE_SURFACE_Y);
 
-        ctx.fillStyle = 'rgba(205, 232, 245, 0.14)';
-        for (let row = 0; row < 5; row++) {
-            const ry = WATER_SURFACE_Y + 8 + row * 12;
-            const rx = rStart + 35 + Math.sin(worldTime * 0.03 + row * 1.4) * 18;
-            ctx.fillRect(rx, ry, rWidth - 70, 3);
+        ctx.fillStyle = '#cfe8f7';
+        ctx.fillRect(rStart, ICE_SURFACE_Y, rWidth, 5);
+
+        ctx.fillStyle = 'rgba(235, 247, 255, 0.36)';
+        for (let row = 0; row < 4; row++) {
+            const ry = ICE_SURFACE_Y + 12 + row * 14;
+            ctx.fillRect(rStart + 16 + (row % 2) * 14, ry, rWidth - 32 - (row % 2) * 20, 3);
         }
 
-        // Ледяная кромка вдоль берегов
-        ctx.fillStyle = 'rgba(212, 235, 248, 0.42)';
-        ctx.fillRect(rStart, WATER_SURFACE_Y, 18, 8);
-        ctx.fillRect(rEnd - 18, WATER_SURFACE_Y, 18, 8);
+        ctx.strokeStyle = 'rgba(235, 248, 255, 0.42)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(rStart + 28, ICE_SURFACE_Y + 9);
+        ctx.lineTo(rStart + 76, ICE_SURFACE_Y + 21);
+        ctx.lineTo(rStart + 114, ICE_SURFACE_Y + 17);
+        ctx.moveTo(rEnd - 34, ICE_SURFACE_Y + 14);
+        ctx.lineTo(rEnd - 88, ICE_SURFACE_Y + 28);
+        ctx.lineTo(rEnd - 128, ICE_SURFACE_Y + 23);
+        ctx.stroke();
 
-        ctx.fillStyle = '#6d9cb3';
-        ctx.fillRect(rStart, WATER_SURFACE_Y, rWidth, 4);
+        ctx.fillStyle = '#dcebf5';
+        ctx.fillRect(rStart, ICE_SURFACE_Y - 1, 20, 9);
+        ctx.fillRect(rEnd - 20, ICE_SURFACE_Y - 1, 20, 9);
 
-        ctx.strokeStyle = 'rgba(200, 232, 245, 0.28)';
-        ctx.lineWidth = 1.5;
-        for (let i = 0; i < 6; i++) {
-            const waveY = WATER_SURFACE_Y + 12 + i * 11;
-            const waveOffset = Math.sin(worldTime * 0.035 + i) * 14;
-            ctx.beginPath();
-            ctx.moveTo(rStart + 18 + waveOffset, waveY);
-            ctx.lineTo(rEnd - 18 + waveOffset, waveY);
-            ctx.stroke();
-        }
-
-        if (playerOnBridge) {
-            const pScreenX = playerCenter - cameraX;
-            const stepRipple = 12 + ((worldTime * 0.6) % 24);
-            ctx.strokeStyle = 'rgba(205, 235, 242, 0.28)';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.ellipse(pScreenX, WATER_SURFACE_Y + 8, stepRipple, stepRipple * 0.28, 0, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-
-        drawFrostReedsAt(rStart + 14, WATER_SURFACE_Y + 2);
-        drawFrostReedsAt(rEnd - 14, WATER_SURFACE_Y + 2);
+        drawFrostReedsAt(rStart + 14, ICE_SURFACE_Y + 1);
+        drawFrostReedsAt(rEnd - 14, ICE_SURFACE_Y + 1);
 
         ctx.fillStyle = '#384854';
         drawCircle(rStart - 6, GROUND_Y + 4, 13);
         drawCircle(rStart + 10, GROUND_Y + 6, 8);
-        drawCircle(rStart + 52, WATER_SURFACE_Y + 14, 7);
+        drawCircle(rStart + 52, ICE_SURFACE_Y + 18, 7);
         drawCircle(rEnd + 6, GROUND_Y + 4, 14);
         drawCircle(rEnd - 10, GROUND_Y + 6, 9);
-        drawCircle(rEnd - 44, WATER_SURFACE_Y + 18, 6);
+        drawCircle(rEnd - 44, ICE_SURFACE_Y + 22, 6);
 
         ctx.fillStyle = '#dcebf5';
         drawCircle(rStart - 6, GROUND_Y, 9);
@@ -2325,18 +2225,16 @@ function drawRiverAndBridgeBack() {
     if (bX + bridge.width > -60 && bX < canvas.width + 60) {
         const deckY = bridge.deckY + bridgeBounce;
         const pilings = [bX + 24, bX + 105, bX + 185, bX + bridge.width - 24];
-        pilings.forEach((px, idxP) => {
+        pilings.forEach((px) => {
             ctx.fillStyle = '#241810';
             ctx.fillRect(px - 6, deckY + bridge.thickness - 2, 12, canvas.height - deckY);
             ctx.fillStyle = '#362418';
             ctx.fillRect(px - 6, deckY + bridge.thickness - 2, 4, canvas.height - deckY);
 
-            const rippleR = 9 + ((worldTime * 0.08 + idxP * 4) % 9);
-            ctx.strokeStyle = 'rgba(190, 225, 235, 0.2)';
-            ctx.lineWidth = 1.2;
+            ctx.fillStyle = 'rgba(225, 242, 252, 0.55)';
             ctx.beginPath();
-            ctx.ellipse(px, WATER_SURFACE_Y + 4, rippleR, rippleR * 0.32, 0, 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.ellipse(px, ICE_SURFACE_Y + 3, 11, 3.5, 0, 0, Math.PI * 2);
+            ctx.fill();
         });
 
         ctx.strokeStyle = '#3b271a';
@@ -2500,7 +2398,6 @@ function drawEthanHD() {
     const baseY = player.y + player.height;
     const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
     const hasPistol = eqItem && eqItem.id === 'pistol';
-    const hasMug = eqItem && eqItem.id === 'mug';
 
     let legSwing = 0;
     let armSwing = 0;
@@ -2844,16 +2741,6 @@ function drawEthanHD() {
 
             ctx.restore();
         }
-    } else if (hasMug) {
-        ctx.fillStyle = '#f1f5f9';
-        ctx.beginPath();
-        ctx.roundRect(1, -4, 9, 10, 1.5);
-        ctx.fill();
-        ctx.strokeStyle = '#f1f5f9';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(10, 1, 3, -Math.PI * 0.4, Math.PI * 0.4);
-        ctx.stroke();
     }
 
     ctx.restore();
@@ -3122,13 +3009,9 @@ function update() {
     }
     if (muzzleFlash > 0) muzzleFlash--;
 
-    const distToChest = Math.abs((player.x + player.width / 2) - (chest.x + chest.width / 2));
     if (actionFeedbackText) {
         promptEl.style.display = 'block';
         promptEl.textContent = actionFeedbackText;
-    } else if (distToChest <= 75 && !chest.opened && chest.hasMug) {
-        promptEl.style.display = 'block';
-        promptEl.textContent = '[E] Открыть сундук и взять кружку';
     } else {
         promptEl.style.display = 'none';
     }
@@ -3163,9 +3046,8 @@ function render() {
     drawStumps();
     drawLogs();
     drawSignpost();
-    drawChest();
 
-    drawRiverAndBridgeBack();
+    drawFrozenRiverAndBridgeBack();
     drawGround();
     drawShedBack();
     drawBridgeLanterns();
