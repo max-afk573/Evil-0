@@ -493,10 +493,10 @@ const tabClose = document.getElementById('tab-close');
 let audioCtx = null;
 let noiseBuffer = null;
 
-function initAudioContext() {
+function wakeAudioChannel() {
     if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return null;
+        if (!AudioContextClass) return Promise.resolve(null);
         audioCtx = new AudioContextClass();
         const sampleRate = audioCtx.sampleRate;
         noiseBuffer = audioCtx.createBuffer(1, Math.floor(sampleRate * 0.55), sampleRate);
@@ -505,24 +505,29 @@ function initAudioContext() {
             data[i] = Math.random() * 2 - 1;
         }
     }
-    if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-    }
-    return audioCtx;
+
+    const resumePromise = audioCtx.state !== 'running' ? audioCtx.resume() : Promise.resolve();
+
+    // Короткий бесшумный импульс на нулевом усилении будит аудиопоток браузера заранее
+    try {
+        const silentOsc = audioCtx.createOscillator();
+        const silentGain = audioCtx.createGain();
+        silentGain.gain.setValueAtTime(0, audioCtx.currentTime);
+        silentOsc.connect(silentGain);
+        silentGain.connect(audioCtx.destination);
+        silentOsc.start(audioCtx.currentTime);
+        silentOsc.stop(audioCtx.currentTime + 0.01);
+    } catch (_) {}
+
+    return resumePromise.then(() => audioCtx).catch(() => audioCtx);
 }
 
-window.addEventListener('pointerdown', initAudioContext, { passive: true });
-window.addEventListener('keydown', initAudioContext, { passive: true });
-window.addEventListener('touchstart', initAudioContext, { passive: true });
+window.addEventListener('pointerdown', wakeAudioChannel, { passive: true });
+window.addEventListener('keydown', wakeAudioChannel, { passive: true });
+window.addEventListener('touchstart', wakeAudioChannel, { passive: true });
 
-function playGunSound(type) {
-    const ctxAudio = initAudioContext();
-    if (!ctxAudio) return;
-    if (ctxAudio.state === 'suspended') {
-        ctxAudio.resume();
-    }
-
-    const now = ctxAudio.currentTime + 0.0015;
+function renderGunSoundNodes(ctxAudio, type) {
+    const now = ctxAudio.currentTime;
     const pitchJitter = 0.95 + Math.random() * 0.1;
 
     if (type === 'shoot') {
@@ -676,6 +681,18 @@ function playGunSound(type) {
         osc.start(now);
         osc.stop(now + 0.07);
     }
+}
+
+function playGunSound(type) {
+    if (audioCtx && audioCtx.state === 'running') {
+        renderGunSoundNodes(audioCtx, type);
+        return;
+    }
+    wakeAudioChannel().then((ctxReady) => {
+        if (ctxReady) {
+            renderGunSoundNodes(ctxReady, type);
+        }
+    });
 }
 
 // Настройки мира и физики
@@ -1248,8 +1265,6 @@ function checkBulletCollision(b) {
 }
 
 function shootPistol() {
-    initAudioContext();
-
     if (isReloading) {
         showFeedback('Идёт перезарядка...', 35);
         return;
@@ -1339,7 +1354,7 @@ function triggerJump() {
 }
 
 window.addEventListener('keydown', (e) => {
-    initAudioContext();
+    wakeAudioChannel();
     if (e.code === 'KeyI' || e.code === 'Tab') {
         e.preventDefault();
         toggleBag();
@@ -1379,7 +1394,7 @@ btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagO
 btnRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
 btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
 btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(false); });
-btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); initAudioContext(); if (!isBagOpen) shootPistol(); });
+btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); wakeAudioChannel(); if (!isBagOpen) shootPistol(); });
 
 // Генерация объектов зимнего леса (с учётом зоны сарая)
 const backgroundTrees = [];
