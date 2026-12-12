@@ -312,17 +312,27 @@
         .re-notes-panel {
             display: none;
             flex: 1;
-            max-width: 520px;
+            max-width: 540px;
             height: 244px;
             background: #0d1629;
             border: 2px solid #7d8ba1;
-            padding: 14px;
+            padding: 14px 16px;
             color: #dbeafe;
-            font-size: 13px;
-            line-height: 1.5;
+            font-size: 12.5px;
+            line-height: 1.45;
+            overflow-y: auto;
         }
         .re-notes-panel.open {
             display: block;
+        }
+        .re-notes-panel p {
+            margin-bottom: 8px;
+        }
+        .re-notes-panel ol {
+            margin: 6px 0 10px 18px;
+        }
+        .re-notes-panel li {
+            margin-bottom: 4px;
         }
 
         .re-desc-box {
@@ -421,8 +431,16 @@
 
         <div class="re-middle-area">
             <div class="re-notes-panel" id="re-notes-panel">
-                <div style="color:#93c5fd; font-weight:bold; margin-bottom:8px;">ЗАПИСКА ИЗ САРАЯ</div>
-                <p>Ты очнулся в старом сарае на окраине тёмного леса. Выйди из сарая, держись тропы мимо сундука и перейди реку по старому мосту. В сумке — пистолет (12+1 в патроннике) и коробка патронов 9мм.</p>
+                <div style="color:#93c5fd; font-weight:bold; margin-bottom:8px;">ПОСЛАНИЕ АВТОРА // EVIL ZERO</div>
+                <p>Привет, дорогой игрок... Если ты начал играть в «Evil Zero», то искренне благодарю тебя за то, что уделил мне внимание. Для меня это очень важно, и приятно, когда ты играешь в мою игру.</p>
+                <div style="color:#bae6fd; font-weight:bold; margin:8px 0 4px;">Твоя задача:</div>
+                <ol>
+                    <li>Искать достижения.</li>
+                    <li>Дойти до конца.</li>
+                    <li>Улучшить свои навыки и оружие до максимума.</li>
+                    <li>Исследовать «Гроу-Сити».</li>
+                </ol>
+                <p style="color:#4ade80; margin-bottom:0;">И теперь я желаю приятной игры!</p>
             </div>
 
             <div class="re-command-menu" id="re-command-menu">
@@ -1128,7 +1146,7 @@ function switchToFileTab() {
     combineSourceSlot = null;
     gridFrame.style.display = 'none';
     notesPanel.classList.add('open');
-    descBox.textContent = 'Заметка из сарая.';
+    descBox.textContent = 'Послание автора из «Evil Zero».';
 }
 
 bagBtn.addEventListener('click', () => toggleBag());
