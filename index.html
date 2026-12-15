@@ -610,36 +610,74 @@ function getCurrentSurfaceType() {
 
 function renderFootstepSound(ctxAudio, surfaceType) {
     const now = ctxAudio.currentTime;
-    const jitter = 0.92 + Math.random() * 0.16;
+    const jitter = 0.90 + Math.random() * 0.20;
+    const force = 0.85 + Math.random() * 0.30;
 
     if (surfaceType === 'snow') {
         if (noiseBuffer) {
+            // Слой 1: кристаллический хруст сжатого снежного наста
             const crunch = ctxAudio.createBufferSource();
             crunch.buffer = noiseBuffer;
-            crunch.playbackRate.setValueAtTime(1.35 * jitter, now);
+            crunch.playbackRate.setValueAtTime(1.45 * jitter, now);
 
-            const filter = ctxAudio.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.setValueAtTime(1650 * jitter, now);
-            filter.Q.setValueAtTime(1.4, now);
+            const highFilter = ctxAudio.createBiquadFilter();
+            highFilter.type = 'bandpass';
+            highFilter.frequency.setValueAtTime(2350 * jitter, now);
+            highFilter.frequency.exponentialRampToValueAtTime(1150, now + 0.11);
+            highFilter.Q.setValueAtTime(1.8, now);
 
-            const gain = ctxAudio.createGain();
-            gain.gain.setValueAtTime(0.085, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+            const crunchGain = ctxAudio.createGain();
+            crunchGain.gain.setValueAtTime(0.001, now);
+            crunchGain.gain.linearRampToValueAtTime(0.11 * force, now + 0.012);
+            crunchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.115);
 
-            crunch.connect(filter);
-            filter.connect(gain);
-            gain.connect(ctxAudio.destination);
+            crunch.connect(highFilter);
+            highFilter.connect(crunchGain);
+            crunchGain.connect(ctxAudio.destination);
             crunch.start(now);
-            crunch.stop(now + 0.09);
+            crunch.stop(now + 0.12);
+
+            // Слой 2: мягкое шуршание/оседание снега под ботинком
+            const pack = ctxAudio.createBufferSource();
+            pack.buffer = noiseBuffer;
+            pack.playbackRate.setValueAtTime(0.92 * jitter, now + 0.01);
+
+            const lowFilter = ctxAudio.createBiquadFilter();
+            lowFilter.type = 'lowpass';
+            lowFilter.frequency.setValueAtTime(780 * jitter, now + 0.01);
+            lowFilter.frequency.exponentialRampToValueAtTime(240, now + 0.14);
+
+            const packGain = ctxAudio.createGain();
+            packGain.gain.setValueAtTime(0.001, now);
+            packGain.gain.linearRampToValueAtTime(0.095 * force, now + 0.022);
+            packGain.gain.exponentialRampToValueAtTime(0.001, now + 0.145);
+
+            pack.connect(lowFilter);
+            lowFilter.connect(packGain);
+            packGain.connect(ctxAudio.destination);
+            pack.start(now + 0.01);
+            pack.stop(now + 0.15);
         }
+
+        // Слой 3: глухой низкий отклик уходящего веса в снег
+        const thump = ctxAudio.createOscillator();
+        const thumpGain = ctxAudio.createGain();
+        thump.type = 'sine';
+        thump.frequency.setValueAtTime(112 * jitter, now);
+        thump.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+        thumpGain.gain.setValueAtTime(0.065 * force, now);
+        thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        thump.connect(thumpGain);
+        thumpGain.connect(ctxAudio.destination);
+        thump.start(now);
+        thump.stop(now + 0.085);
     } else if (surfaceType === 'wood') {
         const thud = ctxAudio.createOscillator();
         const gain = ctxAudio.createGain();
         thud.type = 'triangle';
         thud.frequency.setValueAtTime(135 * jitter, now);
         thud.frequency.exponentialRampToValueAtTime(52, now + 0.075);
-        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.setValueAtTime(0.14 * force, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
         thud.connect(gain);
         gain.connect(ctxAudio.destination);
@@ -651,7 +689,7 @@ function renderFootstepSound(ctxAudio, surfaceType) {
         tap.type = 'sine';
         tap.frequency.setValueAtTime(640 * jitter, now);
         tap.frequency.exponentialRampToValueAtTime(220, now + 0.05);
-        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.setValueAtTime(0.09 * force, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
         tap.connect(gain);
         gain.connect(ctxAudio.destination);
@@ -1876,7 +1914,6 @@ function getSupportYAt(px, pw) {
 
 // --- ПРОРАБОТАННАЯ ОТРИСОВКА КОРИДОРА И КОМНАТ ---
 function drawInteriorCeilingAndBaseboard(floorY, topY, trimColor) {
-    // Потолочная балка и тень сверху
     ctx.fillStyle = '#090604';
     ctx.fillRect(0, 0, canvas.width, topY);
     ctx.fillStyle = '#3d2717';
@@ -1884,7 +1921,6 @@ function drawInteriorCeilingAndBaseboard(floorY, topY, trimColor) {
     ctx.fillStyle = '#5c3b23';
     ctx.fillRect(0, topY - 10, canvas.width, 2.5);
 
-    // Поперечные потолочные балки
     [165, 360, 560, 760].forEach(bx => {
         ctx.fillStyle = '#2d1c10';
         ctx.fillRect(bx - 6, topY, 12, 14);
@@ -1898,7 +1934,6 @@ function drawInteriorCeilingAndBaseboard(floorY, topY, trimColor) {
     ctx.fillStyle = ceilShadow;
     ctx.fillRect(0, topY, canvas.width, 26);
 
-    // Нижняя деревянная панель (wainscoting) и плинтус
     const wainscotTop = floorY - 68;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
     ctx.fillRect(0, wainscotTop, canvas.width, 68);
@@ -1913,7 +1948,6 @@ function drawInteriorCeilingAndBaseboard(floorY, topY, trimColor) {
         ctx.strokeRect(px, wainscotTop + 10, 48, 44);
     }
 
-    // Плинтус у самого пола
     ctx.fillStyle = '#24160c';
     ctx.fillRect(0, floorY - 8, canvas.width, 8);
     ctx.fillStyle = '#6b472b';
@@ -2014,7 +2048,6 @@ function drawCorridorScene() {
 
     drawInteriorCeilingAndBaseboard(INTERIOR_FLOOR_Y, INTERIOR_WALL_TOP, '#4d321e');
 
-    // Настенные часы с качающимся маятником
     const clockX = 835;
     const clockY = 198;
     const pendAngle = Math.sin(worldTime * 0.065) * 0.22;
@@ -2051,7 +2084,6 @@ function drawCorridorScene() {
     ctx.fill();
     ctx.restore();
 
-    // Рамки на стенах между дверями
     const frameCoords = [370, 552, 745];
     frameCoords.forEach((fx, i) => {
         ctx.fillStyle = '#3b2515';
@@ -2086,7 +2118,6 @@ function drawCorridorScene() {
 
     drawWoodFloorPlanks(INTERIOR_FLOOR_Y, '#3a2516', '#5e3e26');
 
-    // Длинная дорожка по центру пола коридора
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.fillRect(172, INTERIOR_FLOOR_Y + 6, 616, 16);
     ctx.fillStyle = '#572420';
@@ -2154,7 +2185,6 @@ function drawRoomScene(roomId) {
         ctx.lineTo(winX + winW, winY + winH / 2);
         ctx.stroke();
 
-        // Книжный шкафчик слева от окна
         const bkX = 212;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
         ctx.fillRect(bkX - 2, INTERIOR_FLOOR_Y - 2, 68, 8);
@@ -2169,7 +2199,6 @@ function drawRoomScene(roomId) {
             ctx.fillRect(bkX + 9 + bIdx * 9, INTERIOR_FLOOR_Y - 62, 7, 16);
         }
 
-        // Тумбочка с ночником слева от кровати
         const nsX = 486;
         const nsGlow = ctx.createRadialGradient(nsX + 17, INTERIOR_FLOOR_Y - 46, 2, nsX + 17, INTERIOR_FLOOR_Y - 46, 78);
         nsGlow.addColorStop(0, 'rgba(255, 210, 120, 0.28)');
@@ -2192,7 +2221,6 @@ function drawRoomScene(roomId) {
         ctx.closePath();
         ctx.fill();
 
-        // Кровать
         ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
         ctx.fillRect(532, INTERIOR_FLOOR_Y - 4, 210, 10);
 
@@ -2219,7 +2247,6 @@ function drawRoomScene(roomId) {
         ctx.lineTo(668, INTERIOR_FLOOR_Y - 32);
         ctx.stroke();
     } else if (room.id === 'pantry') {
-        // Тусклая висящая лампа над полками
         const pLampX = 452;
         ctx.strokeStyle = '#272c2e';
         ctx.lineWidth = 1.5;
@@ -2241,7 +2268,6 @@ function drawRoomScene(roomId) {
         ctx.arc(pLampX, 170, 5, 0, Math.PI * 2);
         ctx.fill();
 
-        // Подвесные связки сушёных трав слева от полок
         [248, 276].forEach((hx, idx) => {
             ctx.strokeStyle = '#785a3c';
             ctx.lineWidth = 1.2;
@@ -2267,7 +2293,6 @@ function drawRoomScene(roomId) {
         ctx.fillRect(336, 172, 6, INTERIOR_FLOOR_Y - 172);
         ctx.fillRect(566, 172, 6, INTERIOR_FLOOR_Y - 172);
 
-        // Банки и коробки на верхней и средней полке
         ctx.fillStyle = '#7c98ab';
         ctx.fillRect(354, 184, 14, 20);
         ctx.fillRect(374, 187, 12, 17);
@@ -2283,7 +2308,6 @@ function drawRoomScene(roomId) {
         ctx.fillStyle = '#9c6634';
         ctx.fillRect(405, 252, 52, 24);
 
-        // Ящики и канистра на полу
         ctx.fillStyle = '#8a582b';
         ctx.fillRect(362, INTERIOR_FLOOR_Y - 48, 56, 48);
         ctx.strokeStyle = '#4a2d14';
@@ -2313,7 +2337,6 @@ function drawRoomScene(roomId) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
         ctx.fillRect(346, INTERIOR_FLOOR_Y - 3, 370, 9);
 
-        // Подвесные шкафы и вытяжка
         ctx.fillStyle = '#3f2716';
         ctx.fillRect(350, 182, 130, 52);
         ctx.strokeStyle = '#24150b';
@@ -2321,7 +2344,6 @@ function drawRoomScene(roomId) {
         ctx.strokeRect(350, 182, 65, 52);
         ctx.strokeRect(415, 182, 65, 52);
 
-        // Полка со специями и кружками
         ctx.fillStyle = '#4a2e1a';
         ctx.fillRect(492, 214, 62, 5);
         ctx.fillStyle = '#cbd5e1';
@@ -2334,7 +2356,6 @@ function drawRoomScene(roomId) {
         ctx.fillStyle = '#282e34';
         ctx.fillRect(565, 174, 120, 46);
 
-        // Плита и конфорки
         ctx.fillStyle = '#2d3339';
         ctx.fillRect(350, INTERIOR_FLOOR_Y - 76, 130, 76);
         ctx.fillStyle = '#9aa5b1';
@@ -2344,7 +2365,6 @@ function drawRoomScene(roomId) {
         ctx.ellipse(415, INTERIOR_FLOOR_Y - 82, 12, 3.5 * flamePulse, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Стол, посуда и разделочная доска на нём
         ctx.fillStyle = '#573720';
         ctx.fillRect(560, INTERIOR_FLOOR_Y - 58, 150, 10);
         ctx.fillRect(568, INTERIOR_FLOOR_Y - 48, 8, 48);
@@ -2362,7 +2382,6 @@ function drawRoomScene(roomId) {
 
     drawWoodFloorPlanks(INTERIOR_FLOOR_Y, room.floorColor, '#6b472b');
 
-    // Ковёр в комнате с бахромой
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
     ctx.fillRect(265, INTERIOR_FLOOR_Y + 6, 430, 14);
     ctx.fillStyle = '#47291b';
@@ -3566,7 +3585,7 @@ function drawGround() {
     }
 }
 
-function drawDetailedLeg(hipX, hipY, angle, isFront) {
+function drawDetailedLeg(hipX, hipY, angle, isFront, stanceKneeExtra = 0) {
     ctx.save();
     ctx.translate(hipX, hipY);
     ctx.rotate(angle);
@@ -3574,8 +3593,8 @@ function drawDetailedLeg(hipX, hipY, angle, isFront) {
     const thighLen = 17;
     const calfLen = 17;
     const kneeBend = isFront
-        ? Math.max(0.08, Math.sin(player.walkCycle - 0.5) * 0.45)
-        : Math.max(0.05, Math.sin(player.walkCycle + Math.PI - 0.5) * 0.4);
+        ? Math.max(0.08 + stanceKneeExtra, Math.sin(player.walkCycle - 0.5) * 0.45 + stanceKneeExtra)
+        : Math.max(0.05 + stanceKneeExtra * 0.85, Math.sin(player.walkCycle + Math.PI - 0.5) * 0.4 + stanceKneeExtra * 0.85);
 
     ctx.fillStyle = isFront ? '#283d52' : '#1b2938';
     ctx.beginPath();
@@ -3623,10 +3642,15 @@ function drawEthanHD() {
     const hasPistol = eqItem && eqItem.id === 'pistol';
 
     const speedRatio = Math.min(1, Math.abs(player.vx) / player.maxSpeed);
+    const isIdle = player.onGround && speedRatio <= 0.04;
+    const breathWave = Math.sin(player.idleTimer);
+    const breathSlow = Math.sin(player.idleTimer * 0.55);
+
     let legSwing = 0;
     let armSwing = 0;
     let bodyBob = landingSquash * 3.5;
     let torsoTilt = landingSquash * 0.06;
+    let stanceKneeExtra = 0;
 
     if (!player.onGround) {
         legSwing = 0.45;
@@ -3638,8 +3662,11 @@ function drawEthanHD() {
         bodyBob += Math.abs(Math.cos(player.walkCycle)) * 3.2 * speedRatio;
         torsoTilt += 0.05 * speedRatio;
     } else {
-        bodyBob += Math.sin(player.idleTimer) * 1.1;
-        torsoTilt += Math.sin(player.idleTimer * 0.7) * 0.015;
+        // Живая боевая/собранная стойка при остановке
+        stanceKneeExtra = (hasPistol ? 0.14 : 0.09) + breathWave * 0.015;
+        legSwing = hasPistol ? 0.15 : 0.10;
+        bodyBob += 1.6 + breathWave * 1.35;
+        torsoTilt += (hasPistol ? 0.065 : 0.042) + breathSlow * 0.014;
     }
 
     const supportY = getSupportYAt(player.x, player.width * s);
@@ -3691,7 +3718,7 @@ function drawEthanHD() {
     let magInserted = true;
     let freshMagOffsetY = 0;
     let showFreshMagInLeftHand = false;
-    let leftArmAngle = -armSwing * 0.85 + 0.12;
+    let leftArmAngle = isIdle ? (hasPistol ? -1.04 + breathWave * 0.025 : -0.46 + breathWave * 0.02) : (-armSwing * 0.85 + 0.12);
     let slideRackPull = 0;
 
     if (isReloading) {
@@ -3719,13 +3746,14 @@ function drawEthanHD() {
             }
         }
     } else if (hasPistol) {
-        leftArmAngle = -1.08;
+        leftArmAngle = isIdle ? (-1.04 + breathWave * 0.025) : -1.08;
     }
 
     const recoilAngle = hasPistol ? -(recoilOffset * 0.032) : 0;
+    const idleGuardAngle = isIdle ? (hasPistol ? -1.24 + breathWave * 0.025 : -0.58 + breathWave * 0.02) : 0.32;
     const frontArmAngle = hasPistol
-        ? -1.25 + reloadArmAngle + recoilAngle
-        : (speedRatio > 0.04 ? armSwing * 0.35 + 0.32 : 0.32);
+        ? -1.25 + reloadArmAngle + recoilAngle + (isIdle ? breathWave * 0.02 : 0)
+        : (speedRatio > 0.04 ? armSwing * 0.35 + 0.32 : idleGuardAngle);
 
     const hipY = -36;
 
@@ -3749,8 +3777,8 @@ function drawEthanHD() {
     }
     ctx.restore();
 
-    drawDetailedLeg(-1, hipY, -legSwing, false);
-    drawDetailedLeg(1, hipY, legSwing, true);
+    drawDetailedLeg(-2.2, hipY, -legSwing, false, stanceKneeExtra);
+    drawDetailedLeg(2.2, hipY, legSwing, true, stanceKneeExtra);
 
     ctx.save();
     ctx.translate(0, hipY);
@@ -4026,8 +4054,6 @@ function drawCasingsAndDroppedMag() {
 }
 
 function drawSmokeAndSparks() {
-    const viewCamX = isInsideHouse ? 0 : cameraX;
-
     chimneySmoke.forEach(p => {
         const sx = p.x - cameraX;
         if (sx < -90 || sx > canvas.width + 90) return;
@@ -4040,6 +4066,7 @@ function drawSmokeAndSparks() {
         ctx.fill();
     });
 
+    const viewCamX = isInsideHouse ? 0 : cameraX;
     smokePuffs.forEach(p => {
         const sx = p.x - viewCamX;
         if (sx < -30 || sx > canvas.width + 30) return;
@@ -4357,7 +4384,7 @@ function update() {
         if (breathCooldown <= 0) {
             const currentBob = player.isMoving && player.onGround
                 ? Math.abs(Math.cos(player.walkCycle)) * 3.2 * speedRatio
-                : Math.sin(player.idleTimer) * 1.1;
+                : (1.6 + Math.sin(player.idleTimer) * 1.35);
             spawnColdBreath(currentBob);
             breathCooldown = isInsideHouse ? 150 : (player.isMoving ? 95 : 135);
         }
