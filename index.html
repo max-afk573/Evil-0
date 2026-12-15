@@ -37,7 +37,7 @@
             position: absolute;
             inset: 0;
             pointer-events: none;
-            box-shadow: inset 0 0 95px rgba(0, 0, 0, 0.82);
+            box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.86);
             z-index: 8;
         }
         canvas {
@@ -491,12 +491,11 @@ const tabItem = document.getElementById('tab-item');
 const tabFile = document.getElementById('tab-file');
 const tabClose = document.getElementById('tab-close');
 
-// --- КОРИДОР И УМЕНЬШЕННЫЕ ПРОЁМЫ В СПАЛЬНЮ, КЛАДОВКУ И КУХНЮ ---
+// --- КОРИДОР И ПРОЁМЫ В СПАЛЬНЮ, КЛАДОВКУ И КУХНЮ ---
 const INTERIOR_FLOOR_Y = 445;
-const INTERIOR_WALL_TOP = 115;
+const INTERIOR_WALL_TOP = 112;
 const INTERIOR_WIDTH = 960;
 
-// Уменьшенные проёмы (ширина 66px, высота 148px), но с удобной зоной входа перед ними
 const CORRIDOR_DOORWAYS = [
     {
         id: 'bedroom',
@@ -506,8 +505,8 @@ const CORRIDOR_DOORWAYS = [
         w: 66,
         h: 148,
         reachRadius: 84,
-        floorColor: '#422c1b',
-        wallColor: '#291c12',
+        floorColor: '#3d2818',
+        wallColor: '#261910',
         roomDesc: 'Спальня: деревянная кровать у стены. Можно пройтись влево-вправо.'
     },
     {
@@ -518,8 +517,8 @@ const CORRIDOR_DOORWAYS = [
         w: 66,
         h: 148,
         reachRadius: 84,
-        floorColor: '#382618',
-        wallColor: '#211710',
+        floorColor: '#352315',
+        wallColor: '#1f150e',
         roomDesc: 'Кладовка: полки с припасами и ящики. Можно пройтись по комнате.'
     },
     {
@@ -530,13 +529,12 @@ const CORRIDOR_DOORWAYS = [
         w: 66,
         h: 148,
         reachRadius: 84,
-        floorColor: '#3f2a1a',
-        wallColor: '#2b1d13',
+        floorColor: '#3b2617',
+        wallColor: '#281b12',
         roomDesc: 'Кухня: плита, стол и шкафы. Можно пройтись по кухне.'
     }
 ];
 
-// Проём выхода на улицу (в коридоре) и проём выхода в коридор (внутри комнаты)
 const EXIT_DOORWAY = {
     x: 96,
     y: 302,
@@ -547,7 +545,21 @@ const EXIT_DOORWAY = {
 };
 
 let isInsideHouse = false;
-let activeRoomId = null; // null = в коридоре, иначе 'bedroom' | 'pantry' | 'kitchen'
+let activeRoomId = null;
+
+// Пылинки в лучах света внутри помещений
+const ambientDust = [];
+for (let i = 0; i < 28; i++) {
+    ambientDust.push({
+        x: Math.random() * INTERIOR_WIDTH,
+        y: INTERIOR_WALL_TOP + 20 + Math.random() * (INTERIOR_FLOOR_Y - INTERIOR_WALL_TOP - 30),
+        r: 0.9 + Math.random() * 1.4,
+        vx: (Math.random() - 0.5) * 0.22,
+        vy: -0.06 - Math.random() * 0.14,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.14 + Math.random() * 0.22
+    });
+}
 
 // --- ЗВУК ВЫСТРЕЛА, ПЕРЕЗАРЯДКИ И ПОПАДАНИЙ (WEB AUDIO API) ---
 let audioCtx = null;
@@ -760,7 +772,6 @@ const GROUND_Y = 455;
 const ICE_SURFACE_Y = 478;
 const GRAVITY = 0.65;
 
-// Сарай на месте спавна Итана (без двери и дверного проёма — сплошная дощатая стена)
 const shed = {
     x: 92,
     width: 274,
@@ -768,7 +779,6 @@ const shed = {
     eaveY: 244
 };
 
-// Огромный шикарный деревянный дом рядом с сараем
 const grandHouse = {
     x: 425,
     width: 390,
@@ -778,7 +788,6 @@ const grandHouse = {
     chimneyTopY: 54
 };
 
-// Параметры пистолета в стиле Resident Evil 2 (12 в магазине + 1 в патроннике)
 const MAGAZINE_SIZE = 12;
 const TACTICAL_RELOAD_DURATION = 56;
 const EMPTY_RELOAD_DURATION = 78;
@@ -797,7 +806,6 @@ let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
 
-// Гильзы, магазин, искры, дым, щепа, точки-выбоины от пуль, дым из трубы и холодный пар дыхания
 const casings = [];
 let droppedMag = null;
 const sparks = [];
@@ -809,7 +817,6 @@ const chimneySmoke = [];
 let breathCooldown = 35;
 let chimneySmokeCooldown = 16;
 
-// Замёрзшая река и деревянный мост в зимнем лесу
 const river = {
     startX: 1510,
     endX: 1770
@@ -836,7 +843,6 @@ let cameraX = 0;
 let isBagOpen = false;
 let worldTime = 0;
 
-// Сумка на 6 слотов в стиле RE2
 const inventory = [
     {
         id: 'pistol',
@@ -886,11 +892,9 @@ function consumeReserveAmmo(amount) {
     return amount - remaining;
 }
 
-// Пули и вспышки выстрела
 const bullets = [];
 let muzzleFlash = 0;
 
-// Зимние снежинки
 const snowflakes = [];
 for (let i = 0; i < 95; i++) {
     snowflakes.push({
@@ -904,13 +908,15 @@ for (let i = 0; i < 95; i++) {
     });
 }
 
-// Персонаж спавнится внутри сарая
 const player = {
     x: 175,
     y: GROUND_Y - 92,
     width: 44,
     height: 92,
-    speed: 4.1,
+    vx: 0,
+    maxSpeed: 4.15,
+    accel: 0.58,
+    friction: 0.72,
     vy: 0,
     jumpForce: -13.2,
     onGround: true,
@@ -959,6 +965,7 @@ function enterHouse() {
     activeRoomId = null;
     player.x = 180;
     player.y = INTERIOR_FLOOR_Y - player.height;
+    player.vx = 0;
     player.vy = 0;
     player.onGround = true;
     player.dir = 1;
@@ -973,6 +980,7 @@ function exitHouse() {
     activeRoomId = null;
     player.x = grandHouse.x + grandHouse.width / 2 - player.width / 2;
     player.y = GROUND_Y - player.height;
+    player.vx = 0;
     player.vy = 0;
     player.onGround = true;
     keys.left = false;
@@ -988,6 +996,7 @@ function enterRoom(roomId) {
     activeRoomId = roomId;
     player.x = EXIT_DOORWAY.x + EXIT_DOORWAY.w + 26;
     player.y = INTERIOR_FLOOR_Y - player.height;
+    player.vx = 0;
     player.vy = 0;
     player.onGround = true;
     player.dir = 1;
@@ -1003,6 +1012,7 @@ function exitRoomToCorridor() {
     activeRoomId = null;
     player.x = prevRoom ? (prevRoom.x + prevRoom.w / 2 - player.width / 2) : 300;
     player.y = INTERIOR_FLOOR_Y - player.height;
+    player.vx = 0;
     player.vy = 0;
     player.onGround = true;
     keys.left = false;
@@ -1012,23 +1022,24 @@ function exitRoomToCorridor() {
 }
 
 function spawnColdBreath(bodyBob = 0) {
-    if (isPlayerInsideShed() || isInsideHouse) return;
+    if (isPlayerInsideShed()) return;
 
     const mouthX = player.x + player.width / 2 + player.dir * 12;
     const mouthY = player.y + player.height - 76 + bodyBob;
-    const puffsCount = player.isMoving ? 3 : 4;
+    const puffsCount = isInsideHouse ? 2 : (player.isMoving ? 3 : 4);
+    const alphaScale = isInsideHouse ? 0.55 : 1;
 
     for (let i = 0; i < puffsCount; i++) {
         breathClouds.push({
             x: mouthX + player.dir * (i * 3.5),
             y: mouthY + (Math.random() - 0.5) * 2.5,
-            vx: player.dir * (0.45 + Math.random() * 0.45 + (player.isMoving ? 0.25 : 0)),
-            vy: -0.22 - Math.random() * 0.28,
-            r: 2.2 + i * 1.2 + Math.random() * 1.2,
-            grow: 0.14 + Math.random() * 0.1,
-            maxAlpha: 0.24 - i * 0.035,
-            life: 48 + i * 10 + Math.floor(Math.random() * 14),
-            maxLife: 72
+            vx: player.dir * (0.4 + Math.random() * 0.4 + (player.isMoving ? 0.2 : 0)),
+            vy: -0.2 - Math.random() * 0.25,
+            r: 2.0 + i * 1.1 + Math.random() * 1.1,
+            grow: 0.13 + Math.random() * 0.09,
+            maxAlpha: (0.22 - i * 0.03) * alphaScale,
+            life: 44 + i * 9 + Math.floor(Math.random() * 12),
+            maxLife: 68
         });
     }
 }
@@ -1538,7 +1549,6 @@ function shootPistol() {
 
 renderBagGrid();
 
-// Ввод с клавиатуры и сенсора
 const keys = { left: false, right: false };
 
 function triggerJump() {
@@ -1644,7 +1654,6 @@ window.addEventListener('keyup', (e) => {
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
 });
 
-// Сенсорные кнопки
 const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
 const btnJump = document.getElementById('btn-jump');
@@ -1661,7 +1670,7 @@ btnDoor.addEventListener('touchstart', (e) => { e.preventDefault(); handleDoorIn
 btnReload.addEventListener('touchstart', (e) => { e.preventDefault(); if (!isBagOpen) startReload(false); });
 btnFire.addEventListener('touchstart', (e) => { e.preventDefault(); wakeAudioChannel(); if (!isBagOpen) shootPistol(); });
 
-// Генерация объектов зимнего леса (с учётом сарая и огромного деревянного дома)
+// Генерация объектов зимнего леса
 const backgroundTrees = [];
 const midTrees = [];
 const mainTrees = [];
@@ -1777,124 +1786,255 @@ function getSupportYAt(px, pw) {
     return GROUND_Y;
 }
 
-// --- ОТРИСОВКА КОРИДОРА И КОМНАТ НА ХОЛСТЕ ---
-function drawCorridorScene() {
-    ctx.fillStyle = '#140e09';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+// --- РЕАЛИСТИЧНАЯ ОТРИСОВКА КОРИДОРА И КОМНАТ ---
+function drawWoodFloorPlanks(topY, baseColor, highlightColor) {
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, topY, canvas.width, canvas.height - topY);
 
-    // Стена коридора
-    ctx.fillStyle = '#2d1e13';
-    ctx.fillRect(0, INTERIOR_WALL_TOP, canvas.width, INTERIOR_FLOOR_Y - INTERIOR_WALL_TOP);
+    ctx.fillStyle = highlightColor;
+    ctx.fillRect(0, topY, canvas.width, 5);
 
-    ctx.fillStyle = '#22160e';
-    for (let y = INTERIOR_WALL_TOP + 22; y < INTERIOR_FLOOR_Y; y += 24) {
-        ctx.fillRect(0, y, canvas.width, 2);
+    const plankW = 54;
+    for (let x = 0; x < canvas.width; x += plankW) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.fillRect(x, topY + 5, 1.5, canvas.height - topY);
+        ctx.fillStyle = 'rgba(255, 225, 190, 0.05)';
+        ctx.fillRect(x + 2, topY + 7, 10, canvas.height - topY);
     }
 
-    // Дверной проём выхода на улицу
-    ctx.fillStyle = '#1a1009';
-    ctx.fillRect(EXIT_DOORWAY.x - 4, EXIT_DOORWAY.y - 4, EXIT_DOORWAY.w + 8, EXIT_DOORWAY.h + 4);
-    ctx.fillStyle = '#4a2e19';
-    ctx.fillRect(EXIT_DOORWAY.x, EXIT_DOORWAY.y, EXIT_DOORWAY.w, EXIT_DOORWAY.h);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 11px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(EXIT_DOORWAY.label, EXIT_DOORWAY.x + EXIT_DOORWAY.w / 2, EXIT_DOORWAY.y - 10);
+    // Контактная тень от стены на пол
+    const wallShadow = ctx.createLinearGradient(0, topY, 0, topY + 26);
+    wallShadow.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
+    wallShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = wallShadow;
+    ctx.fillRect(0, topY, canvas.width, 26);
+}
 
-    // Уменьшенные проёмы в спальню, кладовку и кухню
-    CORRIDOR_DOORWAYS.forEach(d => {
-        ctx.fillStyle = '#110a05';
-        ctx.fillRect(d.x - 4, d.y - 4, d.w + 8, d.h + 4);
+function drawDoorFrame(d, labelText, isExitStyle = false) {
+    // Тень проёма на стене
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(d.x - 6, d.y - 6, d.w + 12, d.h + 6);
 
-        ctx.fillStyle = '#18100a';
+    // Глубина проёма
+    ctx.fillStyle = isExitStyle ? '#3b2414' : '#0f0905';
+    ctx.fillRect(d.x, d.y, d.w, d.h);
+
+    if (!isExitStyle) {
+        const depthGrad = ctx.createLinearGradient(d.x, d.y, d.x + d.w, d.y);
+        depthGrad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+        depthGrad.addColorStop(0.5, 'rgba(255, 210, 155, 0.05)');
+        depthGrad.addColorStop(1, 'rgba(0, 0, 0, 0.58)');
+        ctx.fillStyle = depthGrad;
         ctx.fillRect(d.x, d.y, d.w, d.h);
 
-        ctx.strokeStyle = '#8b6340';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(d.x, d.y, d.w, d.h);
+        // Полоска тёплого света в глубине комнаты
+        ctx.fillStyle = 'rgba(255, 195, 115, 0.08)';
+        ctx.fillRect(d.x + 8, d.y + 8, d.w - 16, d.h - 10);
+    }
 
-        ctx.fillStyle = '#e2eef7';
-        ctx.font = 'bold 12px "Courier New", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(d.label, d.x + d.w / 2, d.y - 10);
+    // Косяки и верхняя перекладина
+    ctx.fillStyle = '#5c3d25';
+    ctx.fillRect(d.x - 5, d.y - 6, 6, d.h + 6);
+    ctx.fillRect(d.x + d.w - 1, d.y - 6, 6, d.h + 6);
+    ctx.fillRect(d.x - 7, d.y - 8, d.w + 14, 7);
+
+    ctx.fillStyle = '#8a5d3b';
+    ctx.fillRect(d.x - 5, d.y - 6, 2, d.h + 6);
+    ctx.fillRect(d.x - 7, d.y - 8, d.w + 14, 2);
+
+    // Порог
+    ctx.fillStyle = '#24160c';
+    ctx.fillRect(d.x - 2, d.y + d.h - 4, d.w + 4, 4);
+
+    // Табличка над проёмом
+    ctx.fillStyle = isExitStyle ? '#fbbf24' : '#e6f0f7';
+    ctx.font = 'bold 11px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(labelText, d.x + d.w / 2, d.y - 14);
+}
+
+function drawAmbientDustInInterior() {
+    ambientDust.forEach(p => {
+        const flicker = 0.65 + 0.35 * Math.sin(worldTime * 0.03 + p.phase);
+        ctx.fillStyle = `rgba(255, 238, 205, ${(p.alpha * flicker).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
+function drawCorridorScene() {
+    ctx.fillStyle = '#110b07';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Стена коридора с фактурой брёвен/досок
+    const wallGrad = ctx.createLinearGradient(0, INTERIOR_WALL_TOP, 0, INTERIOR_FLOOR_Y);
+    wallGrad.addColorStop(0, '#1d130c');
+    wallGrad.addColorStop(0.5, '#2e1f14');
+    wallGrad.addColorStop(1, '#21150d');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, INTERIOR_WALL_TOP, canvas.width, INTERIOR_FLOOR_Y - INTERIOR_WALL_TOP);
+
+    for (let y = INTERIOR_WALL_TOP + 18; y < INTERIOR_FLOOR_Y; y += 22) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.fillRect(0, y, canvas.width, 1.5);
+        ctx.fillStyle = 'rgba(255, 215, 175, 0.045)';
+        ctx.fillRect(0, y + 1.5, canvas.width, 1);
+    }
+
+    // Бра на стене между проёмами
+    const sconcePositions = [208, 390, 572, 754];
+    sconcePositions.forEach((sx, idx) => {
+        const pulse = 0.94 + Math.sin(worldTime * 0.11 + idx * 1.7) * 0.06;
+        const glow = ctx.createRadialGradient(sx, 210, 4, sx, 210, 125 * pulse);
+        glow.addColorStop(0, 'rgba(255, 192, 105, 0.24)');
+        glow.addColorStop(0.55, 'rgba(255, 155, 65, 0.07)');
+        glow.addColorStop(1, 'rgba(255, 155, 65, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx, 210, 125 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#23272b';
+        ctx.fillRect(sx - 4, 200, 8, 12);
+        ctx.fillStyle = '#ffdf91';
+        ctx.fillRect(sx - 2.5, 202, 5, 7);
     });
 
-    // Пол коридора
-    ctx.fillStyle = '#3b2617';
-    ctx.fillRect(0, INTERIOR_FLOOR_Y, canvas.width, canvas.height - INTERIOR_FLOOR_Y);
-    ctx.fillStyle = '#573923';
-    ctx.fillRect(0, INTERIOR_FLOOR_Y, canvas.width, 6);
+    drawDoorFrame(EXIT_DOORWAY, EXIT_DOORWAY.label, true);
+    CORRIDOR_DOORWAYS.forEach(d => drawDoorFrame(d, d.label, false));
+
+    drawWoodFloorPlanks(INTERIOR_FLOOR_Y, '#3a2516', '#5e3e26');
+    drawAmbientDustInInterior();
 }
 
 function drawRoomScene(roomId) {
     const room = CORRIDOR_DOORWAYS.find(d => d.id === roomId) || CORRIDOR_DOORWAYS[0];
 
-    ctx.fillStyle = '#120c08';
+    ctx.fillStyle = '#0f0a07';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Стены комнаты
-    ctx.fillStyle = room.wallColor;
+    const wallGrad = ctx.createLinearGradient(0, INTERIOR_WALL_TOP, 0, INTERIOR_FLOOR_Y);
+    wallGrad.addColorStop(0, '#170f0a');
+    wallGrad.addColorStop(0.55, room.wallColor);
+    wallGrad.addColorStop(1, '#18100b');
+    ctx.fillStyle = wallGrad;
     ctx.fillRect(0, INTERIOR_WALL_TOP, canvas.width, INTERIOR_FLOOR_Y - INTERIOR_WALL_TOP);
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    for (let y = INTERIOR_WALL_TOP + 22; y < INTERIOR_FLOOR_Y; y += 24) {
-        ctx.fillRect(0, y, canvas.width, 2);
+    for (let y = INTERIOR_WALL_TOP + 18; y < INTERIOR_FLOOR_Y; y += 22) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.fillRect(0, y, canvas.width, 1.5);
     }
 
-    // Проём выхода обратно в коридор
-    ctx.fillStyle = '#1a1009';
-    ctx.fillRect(EXIT_DOORWAY.x - 4, EXIT_DOORWAY.y - 4, EXIT_DOORWAY.w + 8, EXIT_DOORWAY.h + 4);
-    ctx.fillStyle = '#4a2e19';
-    ctx.fillRect(EXIT_DOORWAY.x, EXIT_DOORWAY.y, EXIT_DOORWAY.w, EXIT_DOORWAY.h);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 11px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('В КОРИДОР', EXIT_DOORWAY.x + EXIT_DOORWAY.w / 2, EXIT_DOORWAY.y - 10);
+    drawDoorFrame(EXIT_DOORWAY, 'В КОРИДОР', true);
 
-    // Интерьер комнаты
     if (room.id === 'bedroom') {
-        // Окно в спальне
-        ctx.fillStyle = '#1a3648';
-        ctx.fillRect(360, 175, 96, 86);
+        // Лунный свет из окна спальни
+        const winX = 360;
+        const winY = 172;
+        const winW = 98;
+        const winH = 88;
+
+        const moonBeam = ctx.createLinearGradient(winX + winW / 2, winY, winX + winW / 2 + 30, INTERIOR_FLOOR_Y);
+        moonBeam.addColorStop(0, 'rgba(155, 205, 240, 0.20)');
+        moonBeam.addColorStop(1, 'rgba(155, 205, 240, 0)');
+        ctx.fillStyle = moonBeam;
+        ctx.beginPath();
+        ctx.moveTo(winX + 6, winY + 6);
+        ctx.lineTo(winX + winW - 6, winY + 6);
+        ctx.lineTo(winX + winW + 75, INTERIOR_FLOOR_Y);
+        ctx.lineTo(winX - 45, INTERIOR_FLOOR_Y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#173245';
+        ctx.fillRect(winX, winY, winW, winH);
         ctx.strokeStyle = '#6b472b';
         ctx.lineWidth = 4;
-        ctx.strokeRect(360, 175, 96, 86);
-        // Кровать
-        ctx.fillStyle = '#5c3a21';
-        ctx.fillRect(540, INTERIOR_FLOOR_Y - 56, 190, 56);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(548, INTERIOR_FLOOR_Y - 68, 48, 12);
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(602, INTERIOR_FLOOR_Y - 64, 120, 10);
+        ctx.strokeRect(winX, winY, winW, winH);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(winX + winW / 2, winY);
+        ctx.lineTo(winX + winW / 2, winY + winH);
+        ctx.moveTo(winX, winY + winH / 2);
+        ctx.lineTo(winX + winW, winY + winH / 2);
+        ctx.stroke();
+
+        // Тень и кровать
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+        ctx.fillRect(536, INTERIOR_FLOOR_Y - 4, 198, 10);
+
+        ctx.fillStyle = '#4f311b';
+        ctx.fillRect(540, INTERIOR_FLOOR_Y - 62, 12, 62);
+        ctx.fillRect(718, INTERIOR_FLOOR_Y - 46, 12, 46);
+        ctx.fillRect(540, INTERIOR_FLOOR_Y - 38, 190, 28);
+
+        ctx.fillStyle = '#d8e1e8';
+        ctx.beginPath();
+        ctx.roundRect(554, INTERIOR_FLOOR_Y - 48, 44, 12, 4);
+        ctx.fill();
+
+        ctx.fillStyle = '#2b3b4b';
+        ctx.beginPath();
+        ctx.roundRect(602, INTERIOR_FLOOR_Y - 45, 118, 14, 3);
+        ctx.fill();
     } else if (room.id === 'pantry') {
-        // Полки и ящики в кладовке
-        ctx.fillStyle = '#472d19';
-        ctx.fillRect(340, 210, 220, 8);
-        ctx.fillRect(340, 285, 220, 8);
-        ctx.fillStyle = '#8b5a2b';
-        ctx.fillRect(365, 178, 42, 32);
-        ctx.fillRect(435, 182, 36, 28);
-        ctx.fillRect(375, INTERIOR_FLOOR_Y - 46, 54, 46);
-        ctx.fillRect(440, INTERIOR_FLOOR_Y - 38, 46, 38);
+        // Стеллажи и ящики в кладовке
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillRect(368, INTERIOR_FLOOR_Y - 3, 124, 9);
+
+        ctx.fillStyle = '#3d2615';
+        ctx.fillRect(342, 206, 224, 7);
+        ctx.fillRect(342, 282, 224, 7);
+        ctx.fillRect(344, 175, 6, INTERIOR_FLOOR_Y - 175);
+        ctx.fillRect(558, 175, 6, INTERIOR_FLOOR_Y - 175);
+
+        // Банки и коробки на полках
+        ctx.fillStyle = '#7c98ab';
+        ctx.fillRect(362, 186, 14, 20);
+        ctx.fillRect(382, 189, 12, 17);
+        ctx.fillStyle = '#8a582b';
+        ctx.fillRect(425, 178, 46, 28);
+        ctx.fillRect(372, INTERIOR_FLOOR_Y - 46, 54, 46);
+        ctx.fillRect(436, INTERIOR_FLOOR_Y - 36, 48, 36);
     } else if (room.id === 'kitchen') {
-        // Шкафы и стол на кухне
-        ctx.fillStyle = '#472d19';
-        ctx.fillRect(350, 195, 140, 62);
-        ctx.fillStyle = '#334155';
+        const flamePulse = 0.92 + Math.sin(worldTime * 0.22) * 0.08;
+        const stoveGlow = ctx.createRadialGradient(415, INTERIOR_FLOOR_Y - 82, 3, 415, INTERIOR_FLOOR_Y - 82, 95 * flamePulse);
+        stoveGlow.addColorStop(0, 'rgba(255, 155, 55, 0.28)');
+        stoveGlow.addColorStop(1, 'rgba(255, 155, 55, 0)');
+        ctx.fillStyle = stoveGlow;
+        ctx.beginPath();
+        ctx.arc(415, INTERIOR_FLOOR_Y - 82, 95 * flamePulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+        ctx.fillRect(346, INTERIOR_FLOOR_Y - 3, 370, 9);
+
+        // Верхние шкафы и вытяжка
+        ctx.fillStyle = '#3f2716';
+        ctx.fillRect(350, 188, 130, 56);
+        ctx.fillStyle = '#282e34';
+        ctx.fillRect(565, 178, 120, 48);
+
+        // Плита и стол
+        ctx.fillStyle = '#2d3339';
         ctx.fillRect(350, INTERIOR_FLOOR_Y - 76, 130, 76);
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(346, INTERIOR_FLOOR_Y - 82, 138, 6);
-        ctx.fillStyle = '#5c3a21';
-        ctx.fillRect(560, INTERIOR_FLOOR_Y - 64, 150, 64);
+        ctx.fillStyle = '#9aa5b1';
+        ctx.fillRect(347, INTERIOR_FLOOR_Y - 81, 136, 5);
+        ctx.fillStyle = '#60a5fa';
+        ctx.beginPath();
+        ctx.ellipse(415, INTERIOR_FLOOR_Y - 82, 12, 3.5 * flamePulse, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#573720';
+        ctx.fillRect(560, INTERIOR_FLOOR_Y - 58, 150, 10);
+        ctx.fillRect(568, INTERIOR_FLOOR_Y - 48, 8, 48);
+        ctx.fillRect(694, INTERIOR_FLOOR_Y - 48, 8, 48);
     }
 
-    // Пол комнаты
-    ctx.fillStyle = room.floorColor;
-    ctx.fillRect(0, INTERIOR_FLOOR_Y, canvas.width, canvas.height - INTERIOR_FLOOR_Y);
-    ctx.fillStyle = '#6b472b';
-    ctx.fillRect(0, INTERIOR_FLOOR_Y, canvas.width, 6);
+    drawWoodFloorPlanks(INTERIOR_FLOOR_Y, room.floorColor, '#6b472b');
+    drawAmbientDustInInterior();
 
-    // Подсказка комнаты
     ctx.fillStyle = 'rgba(10, 15, 22, 0.88)';
     ctx.fillRect(140, 466, 680, 40);
     ctx.strokeStyle = '#8b6340';
@@ -1906,7 +2046,7 @@ function drawRoomScene(roomId) {
     ctx.fillText(room.roomDesc, canvas.width / 2, 490);
 }
 
-// --- ФУНКЦИИ ОТРИСОВКИ (ЗИМА И ЛЁД) ---
+// --- ОТРИСОВКА ЗИМНЕГО ЛЕСА ---
 
 function drawSkyAndMoon() {
     const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -1997,7 +2137,6 @@ function drawBackgroundForest() {
     }
 }
 
-// --- ОГРОМНЫЙ ШИКАРНЫЙ ДЕРЕВЯННЫЙ ДОМ РЯДОМ С САРАЕМ ---
 function drawGrandWoodenHouse() {
     const hx = grandHouse.x - cameraX;
     const hw = grandHouse.width;
@@ -2325,7 +2464,6 @@ function drawGrandWoodenHouse() {
     ctx.fillRect(midX - 28, ridgeY - 13, 56, 5);
 }
 
-// --- САРАЙ В ЗИМНЕМ ЛЕСУ (БЕЗ ДВЕРИ И БЕЗ ДВЕРНОГО ПРОЁМА) ---
 function drawShedBack() {
     const sx = shed.x - cameraX;
     if (sx + shed.width < -160 || sx > canvas.width + 160) return;
@@ -3141,6 +3279,7 @@ function drawEthanHD() {
     const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
     const hasPistol = eqItem && eqItem.id === 'pistol';
 
+    const speedRatio = Math.min(1, Math.abs(player.vx) / player.maxSpeed);
     let legSwing = 0;
     let armSwing = 0;
     let bodyBob = 0;
@@ -3150,11 +3289,11 @@ function drawEthanHD() {
         legSwing = 0.45;
         armSwing = 0.25;
         torsoTilt = player.vy < 0 ? -0.06 : 0.05;
-    } else if (player.isMoving) {
-        legSwing = Math.sin(player.walkCycle) * 0.56;
-        armSwing = -Math.sin(player.walkCycle) * 0.35;
-        bodyBob = Math.abs(Math.cos(player.walkCycle)) * 3.2;
-        torsoTilt = 0.05;
+    } else if (speedRatio > 0.04) {
+        legSwing = Math.sin(player.walkCycle) * 0.56 * speedRatio;
+        armSwing = -Math.sin(player.walkCycle) * 0.35 * speedRatio;
+        bodyBob = Math.abs(Math.cos(player.walkCycle)) * 3.2 * speedRatio;
+        torsoTilt = 0.05 * speedRatio;
     } else {
         bodyBob = Math.sin(player.idleTimer) * 1.1;
         torsoTilt = Math.sin(player.idleTimer * 0.7) * 0.015;
@@ -3241,7 +3380,7 @@ function drawEthanHD() {
     const recoilAngle = hasPistol ? -(recoilOffset * 0.032) : 0;
     const frontArmAngle = hasPistol
         ? -1.25 + reloadArmAngle + recoilAngle
-        : (player.isMoving ? armSwing * 0.35 + 0.32 : 0.32);
+        : (speedRatio > 0.04 ? armSwing * 0.35 + 0.32 : 0.32);
 
     const hipY = -36;
 
@@ -3569,8 +3708,9 @@ function drawSmokeAndSparks() {
 }
 
 function drawColdBreath() {
+    const viewCamX = isInsideHouse ? 0 : cameraX;
     breathClouds.forEach(b => {
-        const sx = b.x - cameraX;
+        const sx = b.x - viewCamX;
         if (sx < -60 || sx > canvas.width + 60) return;
         const ratio = Math.max(0, b.life / b.maxLife);
         const envelope = Math.sin(Math.min(1, 1 - ratio) * Math.PI);
@@ -3610,6 +3750,17 @@ function update() {
         spawnChimneySmoke();
         chimneySmokeCooldown = 18;
     }
+
+    ambientDust.forEach(p => {
+        p.x += p.vx + Math.sin(worldTime * 0.015 + p.phase) * 0.08;
+        p.y += p.vy;
+        if (p.y < INTERIOR_WALL_TOP + 12) {
+            p.y = INTERIOR_FLOOR_Y - 12;
+            p.x = Math.random() * INTERIOR_WIDTH;
+        }
+        if (p.x < 10) p.x = INTERIOR_WIDTH - 10;
+        if (p.x > INTERIOR_WIDTH - 10) p.x = 10;
+    });
 
     if (recoilOffset > 0) {
         recoilOffset = Math.max(0, recoilOffset - 1.85);
@@ -3757,18 +3908,19 @@ function update() {
         if (fl.x > canvas.width + 10) fl.x = -10;
     });
 
-    player.isMoving = false;
-
-    if (keys.left) {
-        player.x -= player.speed;
+    if (keys.left && !keys.right) {
+        player.vx = Math.max(-player.maxSpeed, player.vx - player.accel);
         player.dir = -1;
-        player.isMoving = true;
-    }
-    if (keys.right) {
-        player.x += player.speed;
+    } else if (keys.right && !keys.left) {
+        player.vx = Math.min(player.maxSpeed, player.vx + player.accel);
         player.dir = 1;
-        player.isMoving = true;
+    } else {
+        player.vx *= player.friction;
+        if (Math.abs(player.vx) < 0.08) player.vx = 0;
     }
+
+    player.x += player.vx;
+    player.isMoving = Math.abs(player.vx) > 0.12;
 
     const prevBottom = player.y + player.height;
     player.vy += GRAVITY;
@@ -3784,28 +3936,41 @@ function update() {
     }
 
     if (isInsideHouse) {
-        if (player.x < 48) player.x = 48;
-        if (player.x > INTERIOR_WIDTH - player.width - 48) player.x = INTERIOR_WIDTH - player.width - 48;
+        if (player.x < 48) {
+            player.x = 48;
+            if (player.vx < 0) player.vx = 0;
+        }
+        if (player.x > INTERIOR_WIDTH - player.width - 48) {
+            player.x = INTERIOR_WIDTH - player.width - 48;
+            if (player.vx > 0) player.vx = 0;
+        }
     } else {
-        if (player.x < shed.x + 8) player.x = shed.x + 8;
-        if (player.x > WORLD_WIDTH - player.width - 30) player.x = WORLD_WIDTH - player.width - 30;
+        if (player.x < shed.x + 8) {
+            player.x = shed.x + 8;
+            if (player.vx < 0) player.vx = 0;
+        }
+        if (player.x > WORLD_WIDTH - player.width - 30) {
+            player.x = WORLD_WIDTH - player.width - 30;
+            if (player.vx > 0) player.vx = 0;
+        }
     }
 
+    const speedRatio = Math.min(1, Math.abs(player.vx) / player.maxSpeed);
     if (player.isMoving && player.onGround) {
-        player.walkCycle += 0.23;
+        player.walkCycle += 0.14 + speedRatio * 0.11;
     } else {
         player.walkCycle = 0;
         player.idleTimer += 0.06;
     }
 
-    if (!isPlayerInsideShed() && !isInsideHouse) {
+    if (!isPlayerInsideShed()) {
         breathCooldown--;
         if (breathCooldown <= 0) {
             const currentBob = player.isMoving && player.onGround
-                ? Math.abs(Math.cos(player.walkCycle)) * 3.2
+                ? Math.abs(Math.cos(player.walkCycle)) * 3.2 * speedRatio
                 : Math.sin(player.idleTimer) * 1.1;
             spawnColdBreath(currentBob);
-            breathCooldown = player.isMoving ? 95 : 135;
+            breathCooldown = isInsideHouse ? 150 : (player.isMoving ? 95 : 135);
         }
     } else {
         breathCooldown = 25;
@@ -3874,6 +4039,7 @@ function render() {
             drawCorridorScene();
         }
         drawEthanHD();
+        drawColdBreath();
         drawBullets();
     } else {
         drawSkyAndMoon();
