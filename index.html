@@ -495,6 +495,7 @@ const tabClose = document.getElementById('tab-close');
 const INTERIOR_FLOOR_Y = 445;
 const INTERIOR_WALL_TOP = 112;
 const INTERIOR_WIDTH = 960;
+const HOUSE_CHAR_SCALE = 1.38;
 
 const CORRIDOR_DOORWAYS = [
     {
@@ -546,6 +547,7 @@ const EXIT_DOORWAY = {
 
 let isInsideHouse = false;
 let activeRoomId = null;
+let charScale = 1;
 
 // Пылинки в лучах света внутри помещений
 const ambientDust = [];
@@ -1039,8 +1041,9 @@ function enterHouse() {
     if (isBagOpen) toggleBag(false);
     isInsideHouse = true;
     activeRoomId = null;
+    charScale = HOUSE_CHAR_SCALE;
     player.x = 180;
-    player.y = INTERIOR_FLOOR_Y - player.height;
+    player.y = INTERIOR_FLOOR_Y - player.height * charScale;
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
@@ -1054,11 +1057,13 @@ function enterHouse() {
 function exitHouse() {
     isInsideHouse = false;
     activeRoomId = null;
+    charScale = 1;
     player.x = grandHouse.x + grandHouse.width / 2 - player.width / 2;
     player.y = GROUND_Y - player.height;
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
+    player.dir = 1;
     keys.left = false;
     keys.right = false;
     hudZoneLabel.textContent = 'EVIL: ZERO // WINTER FOREST';
@@ -1070,8 +1075,9 @@ function enterRoom(roomId) {
     const found = CORRIDOR_DOORWAYS.find(d => d.id === roomId);
     if (!found) return;
     activeRoomId = roomId;
+    charScale = HOUSE_CHAR_SCALE;
     player.x = EXIT_DOORWAY.x + EXIT_DOORWAY.w + 26;
-    player.y = INTERIOR_FLOOR_Y - player.height;
+    player.y = INTERIOR_FLOOR_Y - player.height * charScale;
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
@@ -1086,8 +1092,9 @@ function exitRoomToCorridor() {
     if (!isInsideHouse || !activeRoomId) return;
     const prevRoom = CORRIDOR_DOORWAYS.find(d => d.id === activeRoomId);
     activeRoomId = null;
+    charScale = HOUSE_CHAR_SCALE;
     player.x = prevRoom ? (prevRoom.x + prevRoom.w / 2 - player.width / 2) : 300;
-    player.y = INTERIOR_FLOOR_Y - player.height;
+    player.y = INTERIOR_FLOOR_Y - player.height * charScale;
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
@@ -1101,19 +1108,20 @@ function exitRoomToCorridor() {
 function spawnColdBreath(bodyBob = 0) {
     if (isPlayerInsideShed()) return;
 
-    const mouthX = player.x + player.width / 2 + player.dir * 12;
-    const mouthY = player.y + player.height - 76 + bodyBob;
+    const s = isInsideHouse ? charScale : 1;
+    const mouthX = player.x + (player.width * s) / 2 + player.dir * 12 * s;
+    const mouthY = player.y + (player.height - 76) * s + bodyBob * s;
     const puffsCount = isInsideHouse ? 2 : (player.isMoving ? 3 : 4);
     const alphaScale = isInsideHouse ? 0.55 : 1;
 
     for (let i = 0; i < puffsCount; i++) {
         breathClouds.push({
-            x: mouthX + player.dir * (i * 3.5),
-            y: mouthY + (Math.random() - 0.5) * 2.5,
+            x: mouthX + player.dir * (i * 3.5) * s,
+            y: mouthY + (Math.random() - 0.5) * 2.5 * s,
             vx: player.dir * (0.4 + Math.random() * 0.4 + (player.isMoving ? 0.2 : 0)),
             vy: -0.2 - Math.random() * 0.25,
-            r: 2.0 + i * 1.1 + Math.random() * 1.1,
-            grow: 0.13 + Math.random() * 0.09,
+            r: (2.0 + i * 1.1 + Math.random() * 1.1) * s,
+            grow: (0.13 + Math.random() * 0.09) * s,
             maxAlpha: (0.22 - i * 0.03) * alphaScale,
             life: 44 + i * 9 + Math.floor(Math.random() * 12),
             maxLife: 68
@@ -1190,6 +1198,7 @@ function startReload(fromInventory = false) {
         toggleBag(false);
     }
 
+    const s = isInsideHouse ? charScale : 1;
     isReloading = true;
     isTacticalReload = ammoInGun > 0;
     reloadDurationCurrent = isTacticalReload ? TACTICAL_RELOAD_DURATION : EMPTY_RELOAD_DURATION;
@@ -1199,8 +1208,8 @@ function startReload(fromInventory = false) {
     playGunSound('magOut');
 
     droppedMag = {
-        x: player.x + (player.dir === 1 ? player.width * 0.65 : player.width * 0.35),
-        y: player.y + 44,
+        x: player.x + (player.dir === 1 ? player.width * s * 0.65 : player.width * s * 0.35),
+        y: player.y + 44 * s,
         vx: -player.dir * (1.1 + Math.random() * 0.7),
         vy: -1.6,
         angle: player.dir * 0.25,
@@ -1568,6 +1577,7 @@ function shootPistol() {
         slideLockedBack = true;
     }
 
+    const s = isInsideHouse ? charScale : 1;
     updateAmmoHud();
     recoilOffset = 10.8;
     shakeX = -player.dir * 3.5;
@@ -1575,15 +1585,15 @@ function shootPistol() {
 
     playGunSound('shoot');
 
-    const muzzleX = player.x + (player.dir === 1 ? player.width + 20 : -20);
-    const muzzleY = player.y + 39;
+    const muzzleX = player.x + (player.dir === 1 ? player.width * s + 20 * s : -20 * s);
+    const muzzleY = player.y + 39 * s;
 
     const preBullet = { x: muzzleX, y: muzzleY, vx: player.dir * 22.5, life: 52 };
     if (!checkBulletCollision(preBullet)) {
         bullets.push(preBullet);
     }
 
-    for (let s = 0; s < 7; s++) {
+    for (let sIdx = 0; sIdx < 7; sIdx++) {
         sparks.push({
             x: muzzleX,
             y: muzzleY,
@@ -1600,15 +1610,15 @@ function shootPistol() {
             y: muzzleY + (Math.random() - 0.5) * 4,
             vx: player.dir * (0.9 + Math.random() * 1.4),
             vy: -0.35 - Math.random() * 0.55,
-            r: 3 + Math.random() * 3.5,
+            r: (3 + Math.random() * 3.5) * s,
             life: 24 + Math.floor(Math.random() * 10),
             maxLife: 34
         });
     }
 
     casings.push({
-        x: player.x + player.width / 2 + player.dir * 6,
-        y: player.y + 37,
+        x: player.x + (player.width * s) / 2 + player.dir * 6 * s,
+        y: player.y + 37 * s,
         vx: -player.dir * (2.2 + Math.random() * 1.5),
         vy: -3.7 - Math.random() * 1.4,
         angle: Math.random() * Math.PI,
@@ -3336,9 +3346,10 @@ function drawDetailedLeg(hipX, hipY, angle, isFront) {
 }
 
 function drawEthanHD() {
+    const s = isInsideHouse ? charScale : 1;
     const viewCamX = isInsideHouse ? 0 : cameraX;
-    const centerX = (player.x - viewCamX) + player.width / 2;
-    const baseY = player.y + player.height;
+    const centerX = (player.x - viewCamX) + (player.width * s) / 2;
+    const baseY = player.y + player.height * s;
     const eqItem = equippedSlot !== null ? inventory[equippedSlot] : null;
     const hasPistol = eqItem && eqItem.id === 'pistol';
 
@@ -3362,18 +3373,18 @@ function drawEthanHD() {
         torsoTilt += Math.sin(player.idleTimer * 0.7) * 0.015;
     }
 
-    const supportY = getSupportYAt(player.x, player.width);
-    const heightAboveSupport = Math.max(0, (supportY - player.height) - player.y);
+    const supportY = getSupportYAt(player.x, player.width * s);
+    const heightAboveSupport = Math.max(0, (supportY - player.height * s) - player.y);
     const shadowScale = Math.max(0.35, 1 - heightAboveSupport / 240);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
     ctx.beginPath();
-    ctx.ellipse(centerX, supportY + 2, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(centerX, supportY + 2, 22 * s * shadowScale, 6 * s * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Направленный конус плечевого фонаря
     ctx.save();
-    ctx.translate(centerX + player.dir * 8, baseY - 64 + bodyBob);
-    ctx.scale(player.dir, 1);
+    ctx.translate(centerX + player.dir * 8 * s, baseY - (64 - bodyBob) * s);
+    ctx.scale(player.dir * s, s);
     const coneLength = isInsideHouse ? 285 : 240;
     const coneGrad = ctx.createLinearGradient(0, 0, coneLength, 6);
     coneGrad.addColorStop(0, isInsideHouse ? 'rgba(255, 238, 175, 0.19)' : 'rgba(255, 240, 185, 0.14)');
@@ -3389,19 +3400,19 @@ function drawEthanHD() {
     ctx.fill();
     ctx.restore();
 
-    const auraRadius = muzzleFlash > 0 ? 240 : 115;
+    const auraRadius = (muzzleFlash > 0 ? 240 : 115) * s;
     const auraColor = muzzleFlash > 0 ? 'rgba(255, 215, 115, 0.32)' : 'rgba(180, 215, 195, 0.1)';
-    const aura = ctx.createRadialGradient(centerX, baseY - 46 + bodyBob, 8, centerX, baseY - 46 + bodyBob, auraRadius);
+    const aura = ctx.createRadialGradient(centerX, baseY - (46 - bodyBob) * s, 8 * s, centerX, baseY - (46 - bodyBob) * s, auraRadius);
     aura.addColorStop(0, auraColor);
     aura.addColorStop(1, 'rgba(180, 215, 195, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(centerX, baseY - 46 + bodyBob, auraRadius, 0, Math.PI * 2);
+    ctx.arc(centerX, baseY - (46 - bodyBob) * s, auraRadius, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
-    ctx.translate(centerX - (hasPistol ? recoilOffset * 0.28 : 0), baseY + bodyBob);
-    ctx.scale(player.dir, 1);
+    ctx.translate(centerX - (hasPistol ? recoilOffset * 0.28 * s : 0), baseY + bodyBob * s);
+    ctx.scale(player.dir * s, s);
 
     const shoulderX = 1;
     const shoulderY = -63;
@@ -3695,10 +3706,10 @@ function drawEthanHD() {
 
     if (isReloading) {
         const progress = 1 - (reloadTimer / reloadDurationCurrent);
-        const barW = 52;
+        const barW = 52 * s;
         const barH = 5;
         const barX = centerX - barW / 2;
-        const barY = player.y - 14 + bodyBob;
+        const barY = player.y - 14 + bodyBob * s;
 
         ctx.fillStyle = 'rgba(10, 15, 18, 0.85)';
         ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
@@ -3708,24 +3719,29 @@ function drawEthanHD() {
 }
 
 function drawCasingsAndDroppedMag() {
+    const viewCamX = isInsideHouse ? 0 : cameraX;
+    const s = isInsideHouse ? charScale : 1;
+
     casings.forEach(c => {
-        const sx = c.x - cameraX;
+        const sx = c.x - viewCamX;
         if (sx < -30 || sx > canvas.width + 30) return;
 
         ctx.save();
         ctx.translate(sx, c.y);
         ctx.rotate(c.angle);
+        ctx.scale(s, s);
         ctx.fillStyle = '#d4af37';
         ctx.fillRect(-2.5, -1, 5, 2);
         ctx.restore();
     });
 
     if (droppedMag) {
-        const sx = droppedMag.x - cameraX;
+        const sx = droppedMag.x - viewCamX;
         if (sx >= -30 && sx <= canvas.width + 30) {
             ctx.save();
             ctx.translate(sx, droppedMag.y);
             ctx.rotate(droppedMag.angle);
+            ctx.scale(s, s);
             ctx.fillStyle = '#252b29';
             ctx.fillRect(-2.5, -5, 5, 10);
             ctx.strokeStyle = '#5c6662';
@@ -3741,6 +3757,8 @@ function drawCasingsAndDroppedMag() {
 }
 
 function drawSmokeAndSparks() {
+    const viewCamX = isInsideHouse ? 0 : cameraX;
+
     chimneySmoke.forEach(p => {
         const sx = p.x - cameraX;
         if (sx < -90 || sx > canvas.width + 90) return;
@@ -3754,7 +3772,7 @@ function drawSmokeAndSparks() {
     });
 
     smokePuffs.forEach(p => {
-        const sx = p.x - cameraX;
+        const sx = p.x - viewCamX;
         if (sx < -30 || sx > canvas.width + 30) return;
         const alpha = Math.max(0, (p.life / p.maxLife) * 0.28);
         ctx.fillStyle = `rgba(210, 222, 218, ${alpha.toFixed(2)})`;
@@ -3764,7 +3782,7 @@ function drawSmokeAndSparks() {
     });
 
     sparks.forEach(sp => {
-        const sx = sp.x - cameraX;
+        const sx = sp.x - viewCamX;
         if (sx < -30 || sx > canvas.width + 30) return;
         const alpha = Math.max(0, sp.life / sp.maxLife);
         ctx.fillStyle = `rgba(255, 215, 110, ${alpha.toFixed(2)})`;
@@ -3788,19 +3806,23 @@ function drawColdBreath() {
 }
 
 function drawBullets() {
+    const viewCamX = isInsideHouse ? 0 : cameraX;
+    const s = isInsideHouse ? charScale : 1;
+
     bullets.forEach(b => {
-        const sx = b.x - cameraX;
+        const sx = b.x - viewCamX;
         if (sx < -70 || sx > canvas.width + 70) return;
         const dirSign = b.vx >= 0 ? 1 : -1;
+        const trailLen = 30 * s;
 
-        const trailGrad = ctx.createLinearGradient(sx - dirSign * 30, b.y, sx, b.y);
+        const trailGrad = ctx.createLinearGradient(sx - dirSign * trailLen, b.y, sx, b.y);
         trailGrad.addColorStop(0, 'rgba(255, 195, 80, 0)');
         trailGrad.addColorStop(1, 'rgba(255, 240, 165, 0.85)');
         ctx.fillStyle = trailGrad;
-        ctx.fillRect(dirSign > 0 ? sx - 30 : sx, b.y - 2, 30, 4);
+        ctx.fillRect(dirSign > 0 ? sx - trailLen : sx, b.y - 2 * s, trailLen, 4 * s);
 
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(sx - 4.5, b.y - 2, 9, 4);
+        ctx.fillRect(sx - 4.5 * s, b.y - 2 * s, 9 * s, 4 * s);
     });
 }
 
@@ -3809,6 +3831,20 @@ function drawBullets() {
 function update() {
     if (isBagOpen) return;
     worldTime++;
+
+    const targetScale = isInsideHouse ? HOUSE_CHAR_SCALE : 1;
+    if (Math.abs(charScale - targetScale) > 0.002) {
+        const prevHeight = player.height * charScale;
+        const prevBottom = player.y + prevHeight;
+        charScale += (targetScale - charScale) * 0.25;
+        player.y = prevBottom - player.height * charScale;
+    } else {
+        charScale = targetScale;
+    }
+
+    const s = isInsideHouse ? charScale : 1;
+    const scaledW = player.width * s;
+    const scaledH = player.height * s;
 
     chimneySmokeCooldown--;
     if (chimneySmokeCooldown <= 0) {
@@ -3993,13 +4029,13 @@ function update() {
 
     const wasOnGround = player.onGround;
     const prevVy = player.vy;
-    const prevBottom = player.y + player.height;
+    const prevBottom = player.y + scaledH;
     player.vy += GRAVITY;
     player.y += player.vy;
 
-    const supportY = getSupportYAt(player.x, player.width);
-    if (player.vy >= 0 && prevBottom <= supportY + 12 && (player.y + player.height) >= supportY) {
-        player.y = supportY - player.height;
+    const supportY = getSupportYAt(player.x, scaledW);
+    if (player.vy >= 0 && prevBottom <= supportY + 12 && (player.y + scaledH) >= supportY) {
+        player.y = supportY - scaledH;
         player.vy = 0;
         player.onGround = true;
         if (!wasOnGround && prevVy > 3.5) {
@@ -4008,7 +4044,7 @@ function update() {
             playFootstepSound();
             stepSoundCooldown = 16;
         }
-    } else if ((player.y + player.height) < supportY) {
+    } else if ((player.y + scaledH) < supportY) {
         player.onGround = false;
     }
 
@@ -4017,8 +4053,8 @@ function update() {
             player.x = 48;
             if (player.vx < 0) player.vx = 0;
         }
-        if (player.x > INTERIOR_WIDTH - player.width - 48) {
-            player.x = INTERIOR_WIDTH - player.width - 48;
+        if (player.x > INTERIOR_WIDTH - scaledW - 48) {
+            player.x = INTERIOR_WIDTH - scaledW - 48;
             if (player.vx > 0) player.vx = 0;
         }
     } else {
@@ -4026,8 +4062,8 @@ function update() {
             player.x = shed.x + 8;
             if (player.vx < 0) player.vx = 0;
         }
-        if (player.x > WORLD_WIDTH - player.width - 30) {
-            player.x = WORLD_WIDTH - player.width - 30;
+        if (player.x > WORLD_WIDTH - scaledW - 30) {
+            player.x = WORLD_WIDTH - scaledW - 30;
             if (player.vx > 0) player.vx = 0;
         }
     }
@@ -4122,8 +4158,10 @@ function render() {
         } else {
             drawCorridorScene();
         }
+        drawCasingsAndDroppedMag();
         drawEthanHD();
         drawColdBreath();
+        drawSmokeAndSparks();
         drawBullets();
     } else {
         drawSkyAndMoon();
@@ -4164,9 +4202,10 @@ function render() {
 
     if (muzzleFlash > 0) {
         const viewCamX = isInsideHouse ? 0 : cameraX;
-        const flashX = (player.x - viewCamX) + (player.dir === 1 ? player.width + 24 : -24);
-        const flashY = player.y + 39;
-        const envLight = ctx.createRadialGradient(flashX, flashY, 6, flashX, flashY, 195);
+        const s = isInsideHouse ? charScale : 1;
+        const flashX = (player.x - viewCamX) + (player.dir === 1 ? player.width * s + 24 * s : -24 * s);
+        const flashY = player.y + 39 * s;
+        const envLight = ctx.createRadialGradient(flashX, flashY, 6 * s, flashX, flashY, 195 * s);
         envLight.addColorStop(0, `rgba(255, 205, 110, ${(muzzleFlash / 5) * 0.16})`);
         envLight.addColorStop(1, 'rgba(255, 180, 70, 0)');
         ctx.fillStyle = envLight;
