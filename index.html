@@ -37,7 +37,7 @@
             position: absolute;
             inset: 0;
             pointer-events: none;
-            box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.86);
+            box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.88);
             z-index: 8;
         }
         canvas {
@@ -549,7 +549,7 @@ let activeRoomId = null;
 
 // Пылинки в лучах света внутри помещений
 const ambientDust = [];
-for (let i = 0; i < 28; i++) {
+for (let i = 0; i < 32; i++) {
     ambientDust.push({
         x: Math.random() * INTERIOR_WIDTH,
         y: INTERIOR_WALL_TOP + 20 + Math.random() * (INTERIOR_FLOOR_Y - INTERIOR_WALL_TOP - 30),
@@ -561,7 +561,7 @@ for (let i = 0; i < 28; i++) {
     });
 }
 
-// --- ЗВУК ВЫСТРЕЛА, ПЕРЕЗАРЯДКИ И ПОПАДАНИЙ (WEB AUDIO API) ---
+// --- ЗВУК ВЫСТРЕЛА, ПЕРЕЗАРЯДКИ, ПОПАДАНИЙ И ШАГОВ (WEB AUDIO API) ---
 let audioCtx = null;
 let noiseBuffer = null;
 
@@ -596,6 +596,80 @@ function wakeAudioChannel() {
 window.addEventListener('pointerdown', wakeAudioChannel, { passive: true });
 window.addEventListener('keydown', wakeAudioChannel, { passive: true });
 window.addEventListener('touchstart', wakeAudioChannel, { passive: true });
+
+function getCurrentSurfaceType() {
+    if (isInsideHouse) return 'wood';
+    const center = player.x + player.width / 2;
+    if (center >= shed.x - 4 && center <= shed.x + shed.width + 4) return 'wood';
+    if (center >= bridge.x && center <= bridge.x + bridge.width) return 'wood';
+    if (center > river.startX && center < river.endX) return 'ice';
+    return 'snow';
+}
+
+function renderFootstepSound(ctxAudio, surfaceType) {
+    const now = ctxAudio.currentTime;
+    const jitter = 0.92 + Math.random() * 0.16;
+
+    if (surfaceType === 'snow') {
+        if (noiseBuffer) {
+            const crunch = ctxAudio.createBufferSource();
+            crunch.buffer = noiseBuffer;
+            crunch.playbackRate.setValueAtTime(1.35 * jitter, now);
+
+            const filter = ctxAudio.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(1650 * jitter, now);
+            filter.Q.setValueAtTime(1.4, now);
+
+            const gain = ctxAudio.createGain();
+            gain.gain.setValueAtTime(0.085, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+            crunch.connect(filter);
+            filter.connect(gain);
+            gain.connect(ctxAudio.destination);
+            crunch.start(now);
+            crunch.stop(now + 0.09);
+        }
+    } else if (surfaceType === 'wood') {
+        const thud = ctxAudio.createOscillator();
+        const gain = ctxAudio.createGain();
+        thud.type = 'triangle';
+        thud.frequency.setValueAtTime(135 * jitter, now);
+        thud.frequency.exponentialRampToValueAtTime(52, now + 0.075);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        thud.connect(gain);
+        gain.connect(ctxAudio.destination);
+        thud.start(now);
+        thud.stop(now + 0.085);
+    } else if (surfaceType === 'ice') {
+        const tap = ctxAudio.createOscillator();
+        const gain = ctxAudio.createGain();
+        tap.type = 'sine';
+        tap.frequency.setValueAtTime(640 * jitter, now);
+        tap.frequency.exponentialRampToValueAtTime(220, now + 0.05);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+        tap.connect(gain);
+        gain.connect(ctxAudio.destination);
+        tap.start(now);
+        tap.stop(now + 0.06);
+    }
+}
+
+function playFootstepSound() {
+    const surfaceType = getCurrentSurfaceType();
+    if (audioCtx && audioCtx.state === 'running') {
+        renderFootstepSound(audioCtx, surfaceType);
+        return;
+    }
+    wakeAudioChannel().then((ctxReady) => {
+        if (ctxReady) {
+            renderFootstepSound(ctxReady, surfaceType);
+        }
+    });
+}
 
 function renderGunSoundNodes(ctxAudio, type) {
     const now = ctxAudio.currentTime;
@@ -802,6 +876,7 @@ let soundFlags = { magIn: false, slideRelease: false };
 let recoilOffset = 0;
 let shakeX = 0;
 let shakeY = 0;
+let landingSquash = 0;
 let slideLockedBack = false;
 let actionFeedbackText = '';
 let actionFeedbackTimer = 0;
@@ -816,6 +891,7 @@ const breathClouds = [];
 const chimneySmoke = [];
 let breathCooldown = 35;
 let chimneySmokeCooldown = 16;
+let stepSoundCooldown = 0;
 
 const river = {
     startX: 1510,
@@ -896,7 +972,7 @@ const bullets = [];
 let muzzleFlash = 0;
 
 const snowflakes = [];
-for (let i = 0; i < 95; i++) {
+for (let i = 0; i < 105; i++) {
     snowflakes.push({
         x: Math.random() * canvas.width,
         y: Math.random() * canvas.height,
@@ -1015,6 +1091,7 @@ function exitRoomToCorridor() {
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
+    player.dir = 1;
     keys.left = false;
     keys.right = false;
     hudZoneLabel.textContent = 'EVIL: ZERO // КОРИДОР ДОМА';
@@ -1556,6 +1633,7 @@ function triggerJump() {
     if (player.onGround) {
         player.vy = player.jumpForce;
         player.onGround = false;
+        landingSquash = 0;
     }
 }
 
@@ -1802,7 +1880,6 @@ function drawWoodFloorPlanks(topY, baseColor, highlightColor) {
         ctx.fillRect(x + 2, topY + 7, 10, canvas.height - topY);
     }
 
-    // Контактная тень от стены на пол
     const wallShadow = ctx.createLinearGradient(0, topY, 0, topY + 26);
     wallShadow.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
     wallShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -1811,11 +1888,9 @@ function drawWoodFloorPlanks(topY, baseColor, highlightColor) {
 }
 
 function drawDoorFrame(d, labelText, isExitStyle = false) {
-    // Тень проёма на стене
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     ctx.fillRect(d.x - 6, d.y - 6, d.w + 12, d.h + 6);
 
-    // Глубина проёма
     ctx.fillStyle = isExitStyle ? '#3b2414' : '#0f0905';
     ctx.fillRect(d.x, d.y, d.w, d.h);
 
@@ -1827,12 +1902,10 @@ function drawDoorFrame(d, labelText, isExitStyle = false) {
         ctx.fillStyle = depthGrad;
         ctx.fillRect(d.x, d.y, d.w, d.h);
 
-        // Полоска тёплого света в глубине комнаты
         ctx.fillStyle = 'rgba(255, 195, 115, 0.08)';
         ctx.fillRect(d.x + 8, d.y + 8, d.w - 16, d.h - 10);
     }
 
-    // Косяки и верхняя перекладина
     ctx.fillStyle = '#5c3d25';
     ctx.fillRect(d.x - 5, d.y - 6, 6, d.h + 6);
     ctx.fillRect(d.x + d.w - 1, d.y - 6, 6, d.h + 6);
@@ -1842,11 +1915,9 @@ function drawDoorFrame(d, labelText, isExitStyle = false) {
     ctx.fillRect(d.x - 5, d.y - 6, 2, d.h + 6);
     ctx.fillRect(d.x - 7, d.y - 8, d.w + 14, 2);
 
-    // Порог
     ctx.fillStyle = '#24160c';
     ctx.fillRect(d.x - 2, d.y + d.h - 4, d.w + 4, 4);
 
-    // Табличка над проёмом
     ctx.fillStyle = isExitStyle ? '#fbbf24' : '#e6f0f7';
     ctx.font = 'bold 11px "Courier New", monospace';
     ctx.textAlign = 'center';
@@ -1867,7 +1938,6 @@ function drawCorridorScene() {
     ctx.fillStyle = '#110b07';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Стена коридора с фактурой брёвен/досок
     const wallGrad = ctx.createLinearGradient(0, INTERIOR_WALL_TOP, 0, INTERIOR_FLOOR_Y);
     wallGrad.addColorStop(0, '#1d130c');
     wallGrad.addColorStop(0.5, '#2e1f14');
@@ -1882,17 +1952,16 @@ function drawCorridorScene() {
         ctx.fillRect(0, y + 1.5, canvas.width, 1);
     }
 
-    // Бра на стене между проёмами
     const sconcePositions = [208, 390, 572, 754];
     sconcePositions.forEach((sx, idx) => {
         const pulse = 0.94 + Math.sin(worldTime * 0.11 + idx * 1.7) * 0.06;
-        const glow = ctx.createRadialGradient(sx, 210, 4, sx, 210, 125 * pulse);
-        glow.addColorStop(0, 'rgba(255, 192, 105, 0.24)');
-        glow.addColorStop(0.55, 'rgba(255, 155, 65, 0.07)');
+        const glow = ctx.createRadialGradient(sx, 210, 4, sx, 210, 130 * pulse);
+        glow.addColorStop(0, 'rgba(255, 192, 105, 0.25)');
+        glow.addColorStop(0.55, 'rgba(255, 155, 65, 0.075)');
         glow.addColorStop(1, 'rgba(255, 155, 65, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(sx, 210, 125 * pulse, 0, Math.PI * 2);
+        ctx.arc(sx, 210, 130 * pulse, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = '#23272b';
@@ -1929,14 +1998,13 @@ function drawRoomScene(roomId) {
     drawDoorFrame(EXIT_DOORWAY, 'В КОРИДОР', true);
 
     if (room.id === 'bedroom') {
-        // Лунный свет из окна спальни
         const winX = 360;
         const winY = 172;
         const winW = 98;
         const winH = 88;
 
         const moonBeam = ctx.createLinearGradient(winX + winW / 2, winY, winX + winW / 2 + 30, INTERIOR_FLOOR_Y);
-        moonBeam.addColorStop(0, 'rgba(155, 205, 240, 0.20)');
+        moonBeam.addColorStop(0, 'rgba(155, 205, 240, 0.22)');
         moonBeam.addColorStop(1, 'rgba(155, 205, 240, 0)');
         ctx.fillStyle = moonBeam;
         ctx.beginPath();
@@ -1960,7 +2028,6 @@ function drawRoomScene(roomId) {
         ctx.lineTo(winX + winW, winY + winH / 2);
         ctx.stroke();
 
-        // Тень и кровать
         ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
         ctx.fillRect(536, INTERIOR_FLOOR_Y - 4, 198, 10);
 
@@ -1979,7 +2046,6 @@ function drawRoomScene(roomId) {
         ctx.roundRect(602, INTERIOR_FLOOR_Y - 45, 118, 14, 3);
         ctx.fill();
     } else if (room.id === 'pantry') {
-        // Стеллажи и ящики в кладовке
         ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
         ctx.fillRect(368, INTERIOR_FLOOR_Y - 3, 124, 9);
 
@@ -1989,7 +2055,6 @@ function drawRoomScene(roomId) {
         ctx.fillRect(344, 175, 6, INTERIOR_FLOOR_Y - 175);
         ctx.fillRect(558, 175, 6, INTERIOR_FLOOR_Y - 175);
 
-        // Банки и коробки на полках
         ctx.fillStyle = '#7c98ab';
         ctx.fillRect(362, 186, 14, 20);
         ctx.fillRect(382, 189, 12, 17);
@@ -1999,24 +2064,22 @@ function drawRoomScene(roomId) {
         ctx.fillRect(436, INTERIOR_FLOOR_Y - 36, 48, 36);
     } else if (room.id === 'kitchen') {
         const flamePulse = 0.92 + Math.sin(worldTime * 0.22) * 0.08;
-        const stoveGlow = ctx.createRadialGradient(415, INTERIOR_FLOOR_Y - 82, 3, 415, INTERIOR_FLOOR_Y - 82, 95 * flamePulse);
-        stoveGlow.addColorStop(0, 'rgba(255, 155, 55, 0.28)');
+        const stoveGlow = ctx.createRadialGradient(415, INTERIOR_FLOOR_Y - 82, 3, 415, INTERIOR_FLOOR_Y - 82, 105 * flamePulse);
+        stoveGlow.addColorStop(0, 'rgba(255, 155, 55, 0.30)');
         stoveGlow.addColorStop(1, 'rgba(255, 155, 55, 0)');
         ctx.fillStyle = stoveGlow;
         ctx.beginPath();
-        ctx.arc(415, INTERIOR_FLOOR_Y - 82, 95 * flamePulse, 0, Math.PI * 2);
+        ctx.arc(415, INTERIOR_FLOOR_Y - 82, 105 * flamePulse, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
         ctx.fillRect(346, INTERIOR_FLOOR_Y - 3, 370, 9);
 
-        // Верхние шкафы и вытяжка
         ctx.fillStyle = '#3f2716';
         ctx.fillRect(350, 188, 130, 56);
         ctx.fillStyle = '#282e34';
         ctx.fillRect(565, 178, 120, 48);
 
-        // Плита и стол
         ctx.fillStyle = '#2d3339';
         ctx.fillRect(350, INTERIOR_FLOOR_Y - 76, 130, 76);
         ctx.fillStyle = '#9aa5b1';
@@ -2074,7 +2137,7 @@ function drawSkyAndMoon() {
     for (let i = 0; i < 3; i++) {
         const rayX = ((i * 420 - cameraX * 0.25) % (canvas.width + 260)) - 80;
         const rayGrad = ctx.createLinearGradient(rayX, 40, rayX + 120, GROUND_Y);
-        rayGrad.addColorStop(0, 'rgba(195, 226, 248, 0.06)');
+        rayGrad.addColorStop(0, 'rgba(195, 226, 248, 0.065)');
         rayGrad.addColorStop(1, 'rgba(195, 226, 248, 0)');
         ctx.fillStyle = rayGrad;
         ctx.beginPath();
@@ -2124,7 +2187,7 @@ function drawBackgroundForest() {
     const drift = Math.sin(worldTime * 0.008) * 28;
     const frostMistGrad = ctx.createLinearGradient(0, GROUND_Y - 125, 0, GROUND_Y);
     frostMistGrad.addColorStop(0, 'rgba(34, 56, 74, 0)');
-    frostMistGrad.addColorStop(1, 'rgba(145, 182, 206, 0.24)');
+    frostMistGrad.addColorStop(1, 'rgba(145, 182, 206, 0.25)');
     ctx.fillStyle = frostMistGrad;
     ctx.fillRect(0, GROUND_Y - 125, canvas.width, 125);
 
@@ -3282,8 +3345,8 @@ function drawEthanHD() {
     const speedRatio = Math.min(1, Math.abs(player.vx) / player.maxSpeed);
     let legSwing = 0;
     let armSwing = 0;
-    let bodyBob = 0;
-    let torsoTilt = 0;
+    let bodyBob = landingSquash * 3.5;
+    let torsoTilt = landingSquash * 0.06;
 
     if (!player.onGround) {
         legSwing = 0.45;
@@ -3292,11 +3355,11 @@ function drawEthanHD() {
     } else if (speedRatio > 0.04) {
         legSwing = Math.sin(player.walkCycle) * 0.56 * speedRatio;
         armSwing = -Math.sin(player.walkCycle) * 0.35 * speedRatio;
-        bodyBob = Math.abs(Math.cos(player.walkCycle)) * 3.2 * speedRatio;
-        torsoTilt = 0.05 * speedRatio;
+        bodyBob += Math.abs(Math.cos(player.walkCycle)) * 3.2 * speedRatio;
+        torsoTilt += 0.05 * speedRatio;
     } else {
-        bodyBob = Math.sin(player.idleTimer) * 1.1;
-        torsoTilt = Math.sin(player.idleTimer * 0.7) * 0.015;
+        bodyBob += Math.sin(player.idleTimer) * 1.1;
+        torsoTilt += Math.sin(player.idleTimer * 0.7) * 0.015;
     }
 
     const supportY = getSupportYAt(player.x, player.width);
@@ -3307,18 +3370,20 @@ function drawEthanHD() {
     ctx.ellipse(centerX, supportY + 2, 22 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Направленный конус плечевого фонаря
     ctx.save();
-    ctx.translate(centerX + player.dir * 12, baseY - 64 + bodyBob);
+    ctx.translate(centerX + player.dir * 8, baseY - 64 + bodyBob);
     ctx.scale(player.dir, 1);
-    const coneGrad = ctx.createLinearGradient(0, 0, 240, 6);
-    coneGrad.addColorStop(0, 'rgba(255, 240, 185, 0.14)');
-    coneGrad.addColorStop(0.55, 'rgba(225, 240, 210, 0.05)');
+    const coneLength = isInsideHouse ? 285 : 240;
+    const coneGrad = ctx.createLinearGradient(0, 0, coneLength, 6);
+    coneGrad.addColorStop(0, isInsideHouse ? 'rgba(255, 238, 175, 0.19)' : 'rgba(255, 240, 185, 0.14)');
+    coneGrad.addColorStop(0.55, 'rgba(225, 240, 210, 0.055)');
     coneGrad.addColorStop(1, 'rgba(225, 240, 210, 0)');
     ctx.fillStyle = coneGrad;
     ctx.beginPath();
     ctx.moveTo(0, -2);
-    ctx.lineTo(240, -34);
-    ctx.lineTo(240, 44);
+    ctx.lineTo(coneLength, -38);
+    ctx.lineTo(coneLength, 48);
     ctx.lineTo(0, 3);
     ctx.closePath();
     ctx.fill();
@@ -3766,6 +3831,10 @@ function update() {
         recoilOffset = Math.max(0, recoilOffset - 1.85);
     }
 
+    if (landingSquash > 0) {
+        landingSquash = Math.max(0, landingSquash - 0.14);
+    }
+
     shakeX *= 0.65;
     shakeY *= 0.65;
     if (Math.abs(shakeX) < 0.08) shakeX = 0;
@@ -3922,6 +3991,8 @@ function update() {
     player.x += player.vx;
     player.isMoving = Math.abs(player.vx) > 0.12;
 
+    const wasOnGround = player.onGround;
+    const prevVy = player.vy;
     const prevBottom = player.y + player.height;
     player.vy += GRAVITY;
     player.y += player.vy;
@@ -3931,6 +4002,12 @@ function update() {
         player.y = supportY - player.height;
         player.vy = 0;
         player.onGround = true;
+        if (!wasOnGround && prevVy > 3.5) {
+            landingSquash = Math.min(1, prevVy / 14);
+            shakeY = Math.min(2.6, prevVy * 0.16);
+            playFootstepSound();
+            stepSoundCooldown = 16;
+        }
     } else if ((player.y + player.height) < supportY) {
         player.onGround = false;
     }
@@ -3958,9 +4035,16 @@ function update() {
     const speedRatio = Math.min(1, Math.abs(player.vx) / player.maxSpeed);
     if (player.isMoving && player.onGround) {
         player.walkCycle += 0.14 + speedRatio * 0.11;
+        if (stepSoundCooldown > 0) {
+            stepSoundCooldown--;
+        } else {
+            playFootstepSound();
+            stepSoundCooldown = Math.max(15, Math.round(25 - speedRatio * 9));
+        }
     } else {
         player.walkCycle = 0;
         player.idleTimer += 0.06;
+        stepSoundCooldown = Math.min(stepSoundCooldown, 4);
     }
 
     if (!isPlayerInsideShed()) {
