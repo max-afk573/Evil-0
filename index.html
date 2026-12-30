@@ -615,7 +615,6 @@ function renderFootstepSound(ctxAudio, surfaceType) {
 
     if (surfaceType === 'snow') {
         if (noiseBuffer) {
-            // Слой 1: кристаллический хруст сжатого снежного наста
             const crunch = ctxAudio.createBufferSource();
             crunch.buffer = noiseBuffer;
             crunch.playbackRate.setValueAtTime(1.45 * jitter, now);
@@ -637,7 +636,6 @@ function renderFootstepSound(ctxAudio, surfaceType) {
             crunch.start(now);
             crunch.stop(now + 0.12);
 
-            // Слой 2: мягкое шуршание/оседание снега под ботинком
             const pack = ctxAudio.createBufferSource();
             pack.buffer = noiseBuffer;
             pack.playbackRate.setValueAtTime(0.92 * jitter, now + 0.01);
@@ -659,7 +657,6 @@ function renderFootstepSound(ctxAudio, surfaceType) {
             pack.stop(now + 0.15);
         }
 
-        // Слой 3: глухой низкий отклик уходящего веса в снег
         const thump = ctxAudio.createOscillator();
         const thumpGain = ctxAudio.createGain();
         thump.type = 'sine';
@@ -1034,7 +1031,7 @@ const player = {
     accel: 0.58,
     friction: 0.72,
     vy: 0,
-    jumpForce: -13.2,
+    jumpForce: -9.8,
     onGround: true,
     dir: 1,
     walkCycle: 0,
@@ -3662,7 +3659,6 @@ function drawEthanHD() {
         bodyBob += Math.abs(Math.cos(player.walkCycle)) * 3.2 * speedRatio;
         torsoTilt += 0.05 * speedRatio;
     } else {
-        // Живая боевая/собранная стойка при остановке
         stanceKneeExtra = (hasPistol ? 0.14 : 0.09) + breathWave * 0.015;
         legSwing = hasPistol ? 0.15 : 0.10;
         bodyBob += 1.6 + breathWave * 1.35;
@@ -3677,7 +3673,6 @@ function drawEthanHD() {
     ctx.ellipse(centerX, supportY + 2, 22 * s * shadowScale, 6 * s * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Направленный конус плечевого фонаря
     ctx.save();
     ctx.translate(centerX + player.dir * 8 * s, baseY - (64 - bodyBob) * s);
     ctx.scale(player.dir * s, s);
@@ -4521,4 +4516,3 @@ gameLoop();
 </script>
 </body>
 </html>
-
